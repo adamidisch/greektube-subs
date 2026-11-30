@@ -51,3 +51,6 @@
   transform: rotate(45deg);
 }
 .account[open] summary::after { transform: rotate(225deg); }
+
+.choices a { min-width: 44px; justify-content: center; }
+.history a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
