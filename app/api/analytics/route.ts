@@ -136,6 +136,9 @@ export async function POST(request:Request){
     if(!incoming.length)return NextResponse.json({ok:true,accepted:0});
     await ensureTable();
     const ua=request.headers.get("user-agent")||"";
+    const automationHint = /\b(?:googlebot|bingbot|duckduckbot|yandexbot|baiduspider|headlesschrome|crawler|spider|chatgpt-user|gptbot|facebookexternalhit)\b/i.test(ua)
+      ? "declared_automation"
+      : null;
     const edgeCountry=text(request.headers.get("x-vercel-ip-country"),8).toUpperCase();
     const city=cityFromRequest(request);
     const device=deviceFromUA(ua);
@@ -175,7 +178,7 @@ export async function POST(request:Request){
         device,
         browser,
         client_ts:typeof event.ts==="number"&&Number.isFinite(event.ts)?event.ts:Date.now(),
-        properties:{...safeProps(event.properties),source_app:"greektube"},
+        properties:{...safeProps(event.properties),source_app:"greektube",automation_hint:automationHint},
       });
       accepted+=1;
     }
