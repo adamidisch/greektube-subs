@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh api repos/adamidisch/*)",
+      "Bash(gh api -X PUT repos/adamidisch/*/pulls/*/merge*)",
+      "Bash(git -c push.negotiate=true push -u origin claude/*)",
+      "Bash(git push -u origin claude/*)",
+      "Bash(npm run lint*)",
+      "Bash(npm run build*)",
+      "Bash(npm run test*)",
+      "Bash(npx tsc --noEmit*)",
+      "mcp__Vercel__list_deployments",
+      "mcp__Vercel__get_deployment",
+      "mcp__Vercel__get_runtime_errors",
+      "mcp__Vercel__get_runtime_logs"
+    ],
+    "deny": [
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push origin main*)",
+      "Bash(gh api -X DELETE*)",
+      "mcp__Vercel__buy_domain",
+      "mcp__Vercel__create_or_transfer_domain"
+    ]
+  }
+}
