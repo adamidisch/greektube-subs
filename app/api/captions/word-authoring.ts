@@ -35,7 +35,9 @@ export const WORD_REVIEW_PROMPT = FINAL_SUBTITLE_REVIEW_PROMPT;
 
 type Phrase = { firstWordId: string; lastWordId: string; text: string; hardBreakBefore: boolean };
 type PacketWord = { wordId: string; cueIndex: number; text: string; startMs: number; endMs: number };
+export type NumberFix = { heard: string; actual: string };
 export type WordAuthoringPacket = {
+  numberFixes?: NumberFix[];
   schemaVersion: 1;
   sourceHash: string;
   translationHash: string;
@@ -139,7 +141,14 @@ export function parseWordPhrases(value: unknown, packet: WordAuthoringPacket): P
   if (cursor !== packet.words.length) fail("Greek phrase word coverage is incomplete");
   const cut = cutSentence(phrases.map(p => p.text).join(" "));
   if (cut) fail(`A Greek sentence starts in lowercase, so words were cut while shortening: «${cut}». Render the full meaning of the English (e.g. "Whatever exercise" → «Όποια άσκηση»)`);
-  const sourceNumbers = numbers(spellRangeNumbers(packet.sourceText)), greekNumbers = numbers(phrases.map(p => p.text).join(" "));
+  const heardNumbers = numbers(spellRangeNumbers(packet.sourceText));
+  // Owner-approved speech recognition corrections ("Over 300" was "over 1,300"): each replaces one heard number.
+  for (const fix of packet.numberFixes ?? []) {
+    const at = heardNumbers.indexOf(fix.heard);
+    if (at < 0) fail(`Number correction does not match the English: ${fix.heard}`);
+    heardNumbers[at] = fix.actual;
+  }
+  const sourceNumbers = heardNumbers, greekNumbers = numbers(phrases.map(p => p.text).join(" "));
   // A number the speaker said as a word ("two") may be written as a digit in Greek, but never dropped or invented.
   const spokenWords = new Set((packet.sourceText.toLowerCase().match(/\b[a-z]+\b/gu) || []).filter(w => w in NUMBER_WORDS).map(w => NUMBER_WORDS[w]));
   const remaining = [...greekNumbers];

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import pg from 'pg';
 import { createRunStore } from '../app/api/auto-subtitles/run-store.ts';
-import { runStep, startRun } from '../app/api/auto-subtitles/drive.ts';
-import { referenceWords, REFERENCE_RULES, BATCH_BUDGET_REPAIR_PROMPT, BATCH_REVIEW_PROMPT, BATCH_REVIEW_REPAIR_PROMPT, BATCH_TRANSLATE_PROMPT, BRIEF_PROMPT, RUN_LIMITS, healFlagged, inspectScopes } from '../app/api/auto-subtitles/batched.ts';
+import { checkOwnerRun, publishOwnerRun, runStep, startRun } from '../app/api/auto-subtitles/drive.ts';
+import { referenceWords, REFERENCE_RULES, BATCH_BUDGET_REPAIR_PROMPT, BATCH_REVIEW_PROMPT, BATCH_REVIEW_REPAIR_PROMPT, BATCH_TRANSLATE_PROMPT, BRIEF_PROMPT, RUN_LIMITS, healFlagged, applyOwnerTexts } from '../app/api/auto-subtitles/batched.ts';
 import { WordAuthoringProviderError } from '../app/api/captions/word-authoring-provider.ts';
 
 // References: pronoun-like English words are handed to the model, and the rules reach the translate and review prompts.
@@ -236,17 +236,48 @@ let readyA;
   assert.ok(saved.scopes.every(s => s.status === 'ready'));
   assert.ok(saved.usage.calls <= 30 && saved.usage.writes <= 10 && p.calls.total === saved.usage.calls);
   assert.equal(published.length, 1);
-  // Dry run of the gates on unfinished scopes: saved texts, proposed texts and a wrong count, without touching the state.
+  // Owner texts on unfinished scopes: gates, wrong count, then dry run and publication without any AI call.
   const { source } = await store.load(state.runId);
   const copy = structuredClone(saved);
   copy.scopes[0].status = 'flagged';
   const before = JSON.stringify(copy);
-  const [same] = inspectScopes(copy, source);
+  const [same] = applyOwnerTexts(copy, source).scopes;
   assert.equal(same.problem, undefined);
-  const english = inspectScopes(copy, source, { [same.id]: same.slots.map(() => 'English only') })[0];
-  assert.match(english.problem, /language or punctuation/u);
-  assert.match(inspectScopes(copy, source, { [same.id]: ['Ένα'] })[0].problem, /expected \d+ texts/u);
+  assert.equal(same.applied, false);
+  const texts = same.slots.map(slot => slot[2]);
+  const owned = applyOwnerTexts(copy, source, { [same.id]: texts });
+  assert.equal(owned.scopes[0].applied, true);
+  assert.equal(owned.state.scopes[0].ownerApproved, true);
+  assert.match(applyOwnerTexts(copy, source, { [same.id]: texts.map(() => 'English only') }).scopes[0].problem, /language or punctuation/u);
+  assert.match(applyOwnerTexts(copy, source, { [same.id]: ['Ένα'] }).scopes[0].problem, /expected \d+ texts/u);
+  assert.match(applyOwnerTexts(copy, source, { [same.id]: texts }, { [same.id]: [{ heard: '987654', actual: '1' }] }).scopes[0].problem, /Number correction/u);
   assert.equal(JSON.stringify(copy), before);
+  // Dry run → publication of owner texts with a corrected number: bound to the digest, no AI call, one write.
+  const held = structuredClone(saved);
+  held.status = 'held';
+  const target = applyOwnerTexts({ ...structuredClone(saved), scopes: saved.scopes.map(s => ({ ...s, status: 'flagged' })) }, source).scopes
+    .map(s => ({ id: s.id, slots: s.slots, heard: s.slots.flatMap(x => x[0].match(/\b\d+\b/gu) || []).find(n => s.slots.filter(x => new RegExp(`\\b${n}\\b`, 'u').test(x[0])).length === 1) }))
+    .find(s => s.heard);
+  assert.ok(target, 'the fixture has a scope with a number');
+  const scope = held.scopes.find(s => s.id === target.id);
+  scope.status = 'flagged'; delete scope.result;
+  const row = await store.load(held.runId);
+  await store.save(held, row.version, {});
+  const actual = `1${target.heard}`;
+  const input = { texts: { [target.id]: target.slots.map(x => x[2].replace(new RegExp(`\\b${target.heard}\\b`, 'u'), actual)) }, numberFixes: { [target.id]: [{ heard: target.heard, actual }] } };
+  const callsBefore = p.calls.total, writesBefore = (await dbState(held.runId)).usage.writes;
+  published.length = 0;
+  assert.match((await checkOwnerRun(d, held.videoId, { texts: input.texts })).scopes[0].problem, /Numeric content/u);
+  const dry = await checkOwnerRun(d, held.videoId, input);
+  assert.equal(dry.publication.ok, true, JSON.stringify(dry.publication));
+  assert.equal((await dbState(held.runId)).usage.writes, writesBefore, 'the dry run writes nothing');
+  await assert.rejects(publishOwnerRun(d, held.videoId, input, 'wrong'), /νέος έλεγχος/u);
+  assert.equal(published.length, 0);
+  assert.equal((await publishOwnerRun(d, held.videoId, input, dry.digest)).status, 'published');
+  assert.equal(p.calls.total, callsBefore);
+  assert.equal(published[0].built.reviewed.approvalLevel, 'owner_approved');
+  assert.ok(published[0].built.english.some(cue => cue.text.includes(actual)), 'the English transcript carries the corrected number');
+  assert.equal((await dbState(held.runId)).status, 'published');
   // A sample never heals: its measurement must show the real first-pass result.
   const q = makeProvider({ overBudget: true, stubbornRepair: true, stubbornRounds: 5 }), e = deps(q);
   const sample = await startRun(e, 'JJJJJJJJJJJ', 'sample', { ...short, videoId: 'JJJJJJJJJJJ' });
