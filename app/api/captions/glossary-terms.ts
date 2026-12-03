@@ -68,7 +68,7 @@ function sourceMentions(sourceText: string, term: string) {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?:s|es)?(?![\\p{L}\\p{N}])`, "iu").test(sourceText);
 }
 
-function renderingPresent(greekText: string, rendering: string) {
+export function renderingPresent(greekText: string, rendering: string) {
   // Latin/alphanumeric terms (A1C, HbA1c, LDL) stay in Latin script: match them literally, not by Greek stems.
   if (!/\p{Script=Greek}/u.test(rendering)) {
     const literal = rendering.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace(/\s+/gu, "\\s+");
