@@ -4,7 +4,10 @@ import { publishTranscript, publishTranscriptCheckpoint, readPublishedTranscript
 import { TRANSCRIPT_VERSION } from "../../shared-cache";
 import { correctPublishedOwnerCue, getOwnerTranslationManifest } from "../../owner-translation/store";
 import { reviewedTrack, type ReviewedSubtitleTrack } from "../../subtitle-track";
-import type { SubtitleEvent, TimedCue } from "@/app/subtitle-track";
+import type { TimedCue } from "@/app/subtitle-track";
+import { editAuthoredTrack, parseCueEdits } from "./edit";
+
+export const maxDuration = 60;
 
 type CueEditRequest = {
   videoId?: unknown;
@@ -12,6 +15,7 @@ type CueEditRequest = {
   cueIndex?: unknown;
   text?: unknown;
   expectedText?: unknown;
+  edits?: unknown;
 };
 
 export async function PATCH(request: Request) {
@@ -22,25 +26,21 @@ export async function PATCH(request: Request) {
   const body = await request.json() as CueEditRequest;
   const videoId = typeof body.videoId === "string" ? body.videoId.trim() : "";
   const transcriptVersion = typeof body.transcriptVersion === "number" ? body.transcriptVersion : NaN;
-  const cueIndex = typeof body.cueIndex === "number" ? body.cueIndex : NaN;
-  const text = typeof body.text === "string" ? body.text.trim() : "";
-  const expectedText = typeof body.expectedText === "string" ? body.expectedText : null;
-
-  if (!videoId || transcriptVersion !== TRANSCRIPT_VERSION || !Number.isInteger(cueIndex) || cueIndex < 0 || expectedText === null) {
+  if (!videoId || transcriptVersion !== TRANSCRIPT_VERSION) {
     return NextResponse.json({ error: "Μη έγκυρο αίτημα." }, { status: 400 });
   }
-  if (!text) {
-    return NextResponse.json({ error: "Το κείμενο δεν μπορεί να είναι κενό." }, { status: 400 });
-  }
-  if (text.length > 500) {
-    return NextResponse.json({ error: "Το κείμενο είναι πολύ μεγάλο." }, { status: 400 });
-  }
+  const parsed = parseCueEdits(body);
+  if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const { cueIndex, text, expectedText } = parsed.edits[0];
+  const many = parsed.edits.length > 1;
+  const notBulk = () => NextResponse.json({ error: "Αυτό το βίντεο διορθώνεται έναν υπότιτλο τη φορά." }, { status: 409 });
 
   // A published owner revision may receive a small Greek-only correction
   // without creating a whole new revision. The canonical English source and
   // timestamps remain immutable and the owner manifest is updated atomically.
   const ownerManifest = await getOwnerTranslationManifest(videoId).catch(() => null);
   if (ownerManifest) {
+    if (many) return notBulk();
     try {
       const corrected = await correctPublishedOwnerCue(videoId, cueIndex, expectedText, text);
       if (!corrected) return NextResponse.json({ error: "Δεν βρέθηκε owner transcript." }, { status: 404 });
@@ -57,28 +57,20 @@ export async function PATCH(request: Request) {
   const full = await readPublishedTranscript(videoId, transcriptVersion, true).catch(() => null) as Record<string, unknown> | null;
   const track = full?.subtitleTrack as ReviewedSubtitleTrack | undefined;
   if (full && Array.isArray(full.cues) && Array.isArray(full.englishCues) && full.englishCues.length && track?.origin === "authored" && Array.isArray(track.events)) {
-    const cues = full.cues as TimedCue[];
-    if (cueIndex >= cues.length) return NextResponse.json({ error: "Δεν βρέθηκε ο υπότιτλος." }, { status: 404 });
-    if (String(cues[cueIndex]?.text ?? "") !== expectedText) return NextResponse.json({ error: "Ο υπότιτλος άλλαξε στο μεταξύ. Φόρτωσε ξανά τη σελίδα." }, { status: 409 });
-    const owners = track.events.flatMap((event, index) => event.sourceIndices.includes(cueIndex) ? [index] : []);
-    if (owners.length !== 1 || track.events[owners[0]].sourceIndices.length !== 1)
-      return NextResponse.json({ error: "Αυτός ο υπότιτλος δεν αλλάζει μόνος του. Χρησιμοποίησε την πλήρη επεξεργασία." }, { status: 409 });
-    const nextCues = cues.map((cue, index) => index === cueIndex ? { ...cue, text } : cue);
-    const events: SubtitleEvent[] = track.events.map((event, index) => index === owners[0] ? { ...event, text } : event);
-    const edited = events[owners[0]], chars = Array.from(text.replace(/\s+/gu, " ").trim()).length, most = Math.floor(edited.duration * 17);
-    if (chars > Math.min(84, most))
-      return NextResponse.json({ error: `Πολύ μεγάλο για τον χρόνο του (${edited.duration.toFixed(1)} δευτ.): έως ${Math.min(84, most)} χαρακτήρες, τώρα ${chars}.` }, { status: 422 });
+    const next = editAuthoredTrack(full.cues as TimedCue[], track.events, parsed.edits);
+    if ("error" in next) return NextResponse.json({ error: next.error }, { status: next.status });
     let reviewed: ReviewedSubtitleTrack;
     try {
-      reviewed = reviewedTrack(full.englishCues as TimedCue[], nextCues, events, "approved",
+      reviewed = reviewedTrack(full.englishCues as TimedCue[], next.cues, next.events, "approved",
         `${track.reviewNote.replace(/ Διορθώσεις κειμένου από τον διαχειριστή\.$/u, "")} Διορθώσεις κειμένου από τον διαχειριστή.`.slice(0, 2000), track.audioEvidence, "owner_approved");
     } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : "Ο υπότιτλος δεν περνά τον έλεγχο αναγνωσιμότητας." }, { status: 422 });
     }
-    if (!await publishTranscript(videoId, transcriptVersion, { ...full, cues: nextCues, subtitleTrack: reviewed }))
+    if (!await publishTranscript(videoId, transcriptVersion, { ...full, cues: next.cues, subtitleTrack: reviewed }))
       return NextResponse.json({ error: "Η αποθήκευση απέτυχε." }, { status: 500 });
-    return NextResponse.json({ ok: true, cue: nextCues[cueIndex] });
+    return NextResponse.json({ ok: true, cue: next.cues[cueIndex], saved: parsed.edits.length });
   }
+  if (many) return notBulk();
 
   // English is intentionally not read/touched — this endpoint only ever
   // writes the Greek Blob.

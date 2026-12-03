@@ -39,8 +39,12 @@ export const mirrorPaths = (videoId: string, version: number, contentHash = "") 
 const NEON_CACHE_MS = 60_000;
 const MIRROR_CACHE_MS = 10 * 60_000;
 
-export function createPublishedStore(deps: { sql: Sql; mirror: Mirror | null; now?: () => number }) {
+// GitHub can refuse a write that follows another one (409) or serve the previous state for a moment: three short retries.
+const MIRROR_WAITS = [0, 700, 2000, 4000];
+
+export function createPublishedStore(deps: { sql: Sql; mirror: Mirror | null; now?: () => number; pause?: (ms: number) => Promise<void> }) {
   const now = deps.now ?? Date.now;
+  const pause = deps.pause ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
   const cache = new Map<string, { at: number; value: StoredPublication }>();
   let ensured: Promise<void> | null = null;
 
@@ -135,26 +139,32 @@ export function createPublishedStore(deps: { sql: Sql; mirror: Mirror | null; no
     }
   }
 
+  /** Writes one mirror file and proves it by reading it back. A file that already holds the text is left alone. */
+  async function writeMirror(mirror: Mirror, path: string, text: string, message: string, mismatch: string) {
+    let failure: unknown;
+    for (const wait of MIRROR_WAITS) {
+      if (wait) await pause(wait);
+      try {
+        if (await mirror.get(path) === text) return;
+        await mirror.put(path, text, message);
+        if (await mirror.get(path) === text) return;
+        failure = Error(mismatch);
+      } catch (error) { failure = error; }
+    }
+    throw failure;
+  }
+
   async function mirrorVersion(videoId: string, version: number, bodies: Pick<PublishedBodies, "greekBody" | "englishBody" | "greekHash" | "englishHash" | "contentHash">) {
     if (!deps.mirror) throw Error("Mirror not configured");
     const paths = mirrorPaths(videoId, version, bodies.contentHash);
-    for (const [path, text, hash] of [[paths.greek, bodies.greekBody, bodies.greekHash], [paths.english, bodies.englishBody, bodies.englishHash]] as const) {
-      const existing = await deps.mirror.get(path);
-      if (existing !== null && sha256(existing) === hash) continue;
-      await deps.mirror.put(path, text, `${videoId} v${version} ${bodies.contentHash.slice(0, 12)}`);
-      const back = await deps.mirror.get(path);
-      if (back === null || sha256(back) !== hash) throw Error("Mirror read-back hash mismatch");
-    }
+    for (const [path, text] of [[paths.greek, bodies.greekBody], [paths.english, bodies.englishBody]] as const)
+      await writeMirror(deps.mirror, path, text, `${videoId} v${version} ${bodies.contentHash.slice(0, 12)}`, "Mirror read-back hash mismatch");
   }
 
   async function movePointer(videoId: string, version: number, bodies: Pick<PublishedBodies, "greekHash" | "englishHash" | "contentHash">) {
     if (!deps.mirror) throw Error("Mirror not configured");
     const pointer: Pointer = { videoId, transcriptVersion: version, contentHash: bodies.contentHash, greekHash: bodies.greekHash, englishHash: bodies.englishHash };
-    const path = mirrorPaths(videoId, version).pointer, text = JSON.stringify(pointer);
-    const existing = await deps.mirror.get(path);
-    if (existing === text) return;
-    await deps.mirror.put(path, text, `${videoId} v${version} → ${bodies.contentHash.slice(0, 12)}`);
-    if (await deps.mirror.get(path) !== text) throw Error("Mirror pointer read-back mismatch");
+    await writeMirror(deps.mirror, mirrorPaths(videoId, version).pointer, JSON.stringify(pointer), `${videoId} v${version} → ${bodies.contentHash.slice(0, 12)}`, "Mirror pointer read-back mismatch");
   }
 
   async function publish(videoId: string, version: number, greekPayload: Record<string, unknown>, englishCues: unknown[], origin: string) {

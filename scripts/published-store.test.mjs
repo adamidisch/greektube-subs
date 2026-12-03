@@ -30,8 +30,13 @@ const mirror = {
   async put(path, text) { if (mfail.down || (mfail.putMatch && mfail.putMatch.test(path))) throw Error('github put failed'); mfail.writes++; files.set(path, text); },
 };
 let clock = 1_000_000;
-const store = createPublishedStore({ sql, mirror, now: () => clock });
+const store = createPublishedStore({ sql, mirror, now: () => clock, pause: async () => {} });
 const later = () => { clock += 11 * 60_000; }; // past every cache
+// A mirror like GitHub on a busy moment: every first write is refused and every first read-back is stale.
+const flaky = () => { const seen = new Map(); return {
+  async get(path) { const state = seen.get(path); if (state === 'stale') { seen.set(path, 'ok'); return null; } return files.has(path) ? files.get(path) : null; },
+  async put(path, text) { if (!seen.has(path)) { seen.set(path, 'refused'); throw Error('GitHub 409'); } files.set(path, text); seen.set(path, 'stale'); },
+}; };
 const V = 'xYB6uYyRjCA', N = 12;
 const payload = tag => ({ status: 'ready', videoId: V, transcriptVersion: N, cues: [{ start: 0, duration: 2, text: `Γεια ${tag}` }, { start: 2, duration: 2, text: 'σας' }, { start: 4, duration: 2, text: 'όλους' }] });
 const english = [{ start: 0, duration: 6, text: 'Hello everyone' }];
@@ -102,6 +107,12 @@ assert.equal(await store.read('NDeaXZ5KpM4', N, false), null);
 fail.neon = true; later();
 assert.equal(await createPublishedStore({ sql, mirror, now: () => clock }).read('NDeaXZ5KpM4', N, false), null);
 fail.neon = false;
+
+// 6b. A mirror that refuses the first write and serves a stale read-back still ends with a complete publication.
+const busy = createPublishedStore({ sql, mirror: flaky(), now: () => clock, pause: async () => {} });
+const hf = await busy.publish(V, N, payload('flaky'), english, 'publish');
+later(); assert.equal((await busy.read(V, N, false)).contentHash, hf);
+assert.equal(JSON.parse(files.get(mirrorPaths(V, N).pointer)).contentHash, hf);
 
 // 7. Rows written before the mirror existed (7.26.0) stay confirmed after the migration.
 await client.query('DROP TABLE published_subtitles');
