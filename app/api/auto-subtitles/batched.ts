@@ -43,7 +43,7 @@ export type UsageMetric = keyof typeof MONTHLY_LIMITS;
  *  real gate is the final display event after slots are joined (17 CPS, 2×42, 1–7 s). */
 export type Slot = { firstWordId: string; lastWordId: string; english: string; seconds: number; maxChars: number; hardChars: number };
 export type ScopeState = {
-  id: string; range: [number, number]; status: "pending" | "ready" | "flagged"; issue?: string; attempts?: number;
+  id: string; range: [number, number]; status: "pending" | "ready" | "flagged"; issue?: string; healedIssue?: string; attempts?: number;
   texts?: string[]; healed?: number; budgetRepairs?: number; reviewRepairs?: number; reviewRetries?: number; result?: WordAuthoringResult;
 };
 export type CallLog = { label: string; ok: boolean; ms: number; inChars: number; outChars: number; retry?: boolean };
@@ -220,9 +220,10 @@ export function newRun(videoId: string, kind: RunState["kind"], run: RunSource, 
   // Reuse: same capture → same brief → same scope keys → finished scopes need no new calls.
   if (previous && previous.captureHash === captureHash && previous.brief) {
     state.brief = previous.brief;
-    // Only finished scopes carry over; anything flagged or unfinished is translated again under the current rules.
+    // Paid work is never bought twice: finished scopes carry over as they are, unfinished ones keep their saved texts
+    // and are measured and reviewed again under the current rules.
     state.scopes = previous.scopes?.filter(s => s.range[0] >= range[0] && s.range[1] <= range[1])
-      .map(s => s.status === "ready" && s.result ? { ...s } : { id: s.id, range: s.range, status: "pending" as const });
+      .map(s => s.status === "ready" && s.result ? { ...s } : { id: s.id, range: s.range, status: "pending" as const, ...(s.texts ? { texts: [...s.texts] } : {}) });
   }
   return state;
 }
@@ -439,8 +440,10 @@ export async function advanceBatch(state: RunState, ctx: Ctx) {
 export function healFlagged(state: RunState): number {
   if (state.kind !== "full" || (state.heals ?? 0) >= MAX_HEALS || !state.scopes) return 0;
   if (state.limits.calls - state.usage.calls < 3 || !canStartBatch(state)) return 0;
-  const healable = state.scopes.filter(scope => scope.status === "flagged" && (scope.texts || (scope.attempts ?? 0) > 0));
+  // A scope that fails again for the very same reason is stuck: no more credits are spent on it in this run.
+  const healable = state.scopes.filter(scope => scope.status === "flagged" && (scope.texts || (scope.attempts ?? 0) > 0) && scope.issue !== scope.healedIssue);
   for (const scope of healable) {
+    scope.healedIssue = scope.issue;
     scope.status = "pending"; scope.healed = (scope.healed ?? 0) + 1;
     scope.budgetRepairs = 0; scope.reviewRepairs = 0; scope.reviewRetries = 0; scope.attempts = 0; scope.issue = undefined;
   }

@@ -11,6 +11,11 @@ export const APPROVED_TERM_EQUIVALENTS: { source: string[]; greek: string[]; not
     greek: ["υποθυρεοειδισμός", "υπολειτουργικός θυρεοειδής"],
     note: "Approved equivalents: use the shorter when space is tight, the fuller at first mention when it fits.",
   },
+  {
+    source: ["blood sugar", "blood glucose"],
+    greek: ["σάκχαρο", "ζάχαρη", "γλυκόζη"],
+    note: "Approved equivalents: any of them is correct, with or without «στο αίμα».",
+  },
 ];
 
 /** Glossary renderings longer than this many words are explanatory, not terms, and are not enforced. */
