@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { correctHeard, type HeardFix } from "./lexicon.ts";
 import { captureHashOf, captureTokens, evidenceFor, sourceCuesFromTokens, validateCapture, type YoutubeAsrCapture } from "./youtube-words.ts";
 import { advanceBatch, applyOwnerTexts, stateDigest, validNumberFixes, canStartBatch, healFlagged, measure, monthlyStop, newRun, publicationPackage, remainingIssues, RUN_LIMITS, RunStop,
   type AiCall, type RunSource, type RunState } from "./batched.ts";
@@ -13,9 +14,12 @@ export type DriveDeps = {
 };
 
 function sourceFrom(capture: YoutubeAsrCapture): { run: RunSource; captureHash: string } {
-  const tokens = captureTokens(capture);
+  // Known speech recognition errors are corrected before anything is translated.
+  let fixes: HeardFix[] = [];
+  const tokens = captureTokens(capture, words => { const corrected = correctHeard(words); fixes = corrected.fixes; return corrected.words; });
   const source = sourceCuesFromTokens(tokens).map(group => group.cue);
-  const captureHash = captureHashOf(capture);
+  // Corrected words are a different source: saved work of the uncorrected one must not be reused for it.
+  const raw = captureHashOf(capture), captureHash = fixes.length ? createHash("sha256").update(JSON.stringify([raw, fixes])).digest("hex") : raw;
   return { run: { source, evidence: evidenceFor(source, tokens, captureHash), tokens }, captureHash };
 }
 
@@ -77,6 +81,8 @@ export async function runStep(deps: DriveDeps, runId: string) {
         try {
           const built = publicationPackage(state, run, "deepseek-v4-pro");
           if (built.issues) { state.issues = built.issues; await finish("held", "Ο έλεγχος αριθμών βρήκε διαφορές."); break; }
+          // Suspicious points wait for the owner; a clean video is published on its own.
+          if (built.suspects.length) { state.issues = built.suspects.slice(0, 80); await finish("held", `Υπάρχουν ${built.suspects.length} σημεία που θέλουν έλεγχο.`); break; }
           if (!await deps.publish(state, built)) throw Error("Η δημοσίευση σε Neon και GitHub δεν ολοκληρώθηκε.");
           state.published = { events: built.reviewed!.events.length, fastPages: built.reviewed!.audit.fastPages, shortPages: built.reviewed!.audit.shortPages };
           await finish("published");
@@ -104,8 +110,9 @@ async function prepareOwnerRun(deps: DriveDeps, videoId: string, input: OwnerInp
   // Binds a publication to exactly what was checked: same saved run, same texts, same corrections.
   const digest = createHash("sha256").update(JSON.stringify([loaded.state.runId, stateDigest(loaded.state), input.texts ?? {}, fixes])).digest("hex").slice(0, 16);
   let built: ReturnType<typeof publicationPackage> | undefined, problem: string | undefined;
-  if (applied.state.scopes?.every(scope => scope.status === "ready")) {
-    try { built = publicationPackage(applied.state, loaded.source, "deepseek-v4-pro"); }
+  const refused = applied.scopes.some(scope => scope.problem);
+  if (!refused && applied.state.scopes?.every(scope => scope.status === "ready")) {
+    try { built = publicationPackage(applied.state, loaded.source, "deepseek-v4-pro", true); }
     catch (error) { problem = error instanceof Error ? error.message : "Ο έλεγχος δημοσίευσης απέτυχε."; }
   } else problem = "Μένουν τμήματα που δεν περνούν.";
   return { loaded, applied, digest, built, problem };
@@ -117,6 +124,7 @@ export async function checkOwnerRun(deps: DriveDeps, videoId: string, input: Own
   if (!run) return null;
   const { built, problem } = run;
   return { runId: run.loaded.state.runId, status: run.loaded.state.status, digest: run.digest, scopes: run.applied.scopes,
+    suspects: built?.suspects ?? [],
     publication: built?.reviewed ? { ok: true, events: built.reviewed.events.length, fastPages: built.reviewed.audit.fastPages, shortPages: built.reviewed.audit.shortPages }
       : { ok: false, problem, issues: built?.issues ?? [] } };
 }

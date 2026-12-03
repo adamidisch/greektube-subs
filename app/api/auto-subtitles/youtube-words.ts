@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { AudioWord, SubtitleAudioEvidence } from "../../subtitle-audio-evidence.ts";
 import type { TimedCue } from "../../subtitle-track.ts";
 import { subtitleContentHash } from "../subtitle-track.ts";
+import type { SpokenWord } from "./lexicon.ts";
 
 /**
  * Word timings captured from YouTube's own player (json3, automatic English captions).
@@ -50,10 +51,11 @@ export function validateCapture(value: unknown, videoId: string): YoutubeAsrCapt
 }
 
 /** Spoken words in time order. Sound tags such as [music] are not speech. */
-export function captureTokens(capture: YoutubeAsrCapture): CapturedToken[] {
-  const words = capture.events.flatMap(([start, , segs]) => segs.map(([offset, text]) => ({ startMs: start + offset, text: text.trim() })))
+export function captureTokens(capture: YoutubeAsrCapture, correct?: (words: SpokenWord[]) => SpokenWord[]): CapturedToken[] {
+  const spoken = capture.events.flatMap(([start, , segs]) => segs.map(([offset, text]) => ({ startMs: start + offset, text: text.trim() })))
     .filter(word => word.text && !/^\[.*\]$/u.test(word.text) && word.text.match(TOKEN))
     .sort((a, b) => a.startMs - b.startMs);
+  const words = correct ? correct(spoken) : spoken;
   // Strictly increasing starts: the player sometimes reports two words at the same millisecond.
   for (let index = 1; index < words.length; index++)
     if (words[index].startMs < words[index - 1].startMs + MIN_STEP_MS) words[index].startMs = words[index - 1].startMs + MIN_STEP_MS;

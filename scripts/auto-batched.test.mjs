@@ -32,8 +32,10 @@ const now = () => clock;
 function greek(slot) {
   // Short Greek text that keeps the slot's numbers (digit tokens of one number are rejoined).
   const digits = slot.english.match(/\d+(?: \d+)*/gu)?.map(n => n.replace(/ /gu, ',')).join(' ');
-  return digits ? `λέξη ${digits}` : 'λόγια';
+  // Neighbouring slots use different words: a doubled word is a suspicious point that holds publication.
+  return digits ? `λέξη ${digits}` : ['λόγια', 'νέα'][slotCount++ % 2];
 }
+let slotCount = 0;
 function greekItem(item) {
   const texts = item.slots.map(greek);
   // Approved glossary rendering for thyroid terms, placed where it fits.

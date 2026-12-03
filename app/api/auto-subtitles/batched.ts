@@ -5,7 +5,10 @@ import { FINAL_SUBTITLE_REVIEW_PROMPT, finalCandidateHash, finalReviewEvents, va
 import { assembleWordAuthoring, authorWordPhrases, buildWordAuthoringPacket, parseWordPhrases, planWordAuthoring, wordSemanticKey,
   WORD_TRANSLATION_PROMPT, type NumberFix, type WordAuthoringPacket, type WordAuthoringResult } from "../captions/word-authoring.ts";
 import { WordAuthoringProviderError } from "../captions/word-authoring-provider.ts";
+import { withLexicon } from "./lexicon.ts";
 import { buildPublication, displayNumbersMatch, type AutoIssue } from "./publication.ts";
+import { validHeardSuspects, type HeardSuspect } from "./suspects.ts";
+import type { TranslationGlossaryEntry } from "../captions/translation-understanding.ts";
 import { tokensText, type CapturedToken } from "./youtube-words.ts";
 
 /**
@@ -56,6 +59,7 @@ export type RunEstimate = {
 export type RunState = {
   schema: 2; heals?: number; kind: "full" | "sample"; videoId: string; runId: string; captureHash: string;
   status: "running" | "complete" | "held" | "budget_exhausted" | "published" | "failed";
+  asrSuspects?: HeardSuspect[];
   meta: { title: string; channel: string; duration: number };
   sourceRange: [number, number]; limits: { calls: number; writes: number };
   estimate: RunEstimate; usage: RunUsage; brief?: Record<string, unknown>; scopes?: ScopeState[];
@@ -132,6 +136,8 @@ Read the supplied English transcript excerpts (in order; gaps are marked) and re
 "glossary":[{"source":"English term","greek":"Greek rendering","alternates":["other correct renderings"],"note":"optional"}],
 "toneAndStance":["≤5 short items"],"fidelityRules":["≤6 short items"]}. glossary: at most 30 domain terms whose Greek
 rendering must stay consistent; person names, book and product titles stay in Latin script and are not glossary entries.
+Also add "asrSuspects":[{"heard":"words exactly as written","probably":"what was most likely said"}]: at most 8, only
+clear speech recognition errors in drug names, medical terms or numbers; an empty list when there are none.
 Never invent facts. Preserve hedging, negation and the difference between reporting and endorsing a claim.`;
 
 export const BATCH_TRANSLATE_PROMPT = `${WORD_TRANSLATION_PROMPT}
@@ -220,6 +226,7 @@ export function newRun(videoId: string, kind: RunState["kind"], run: RunSource, 
   // Reuse: same capture → same brief → same scope keys → finished scopes need no new calls.
   if (previous && previous.captureHash === captureHash && previous.brief) {
     state.brief = previous.brief;
+    state.asrSuspects = previous.asrSuspects;
     // Paid work is never bought twice: finished scopes carry over as they are, unfinished ones keep their saved texts
     // and are measured and reviewed again under the current rules.
     state.scopes = previous.scopes?.filter(s => s.range[0] >= range[0] && s.range[1] <= range[1])
@@ -347,7 +354,11 @@ export async function advanceBatch(state: RunState, ctx: Ctx) {
   if (!state.brief) {
     const brief = await ai(state, ctx, "brief", BRIEF_PROMPT, { transcript: briefInput(ctx.run.source, state.sourceRange) }, 4000, "deepseek-flash");
     if (typeof brief.mainTopic !== "string" || !Array.isArray(brief.glossary)) throw new RunStop("provider", "Η ανάλυση του βίντεο δεν επέστρεψε σωστή μορφή.");
-    state.brief = { ...brief, glossary: (brief.glossary as unknown[]).filter(entry => entry && typeof (entry as { source?: unknown }).source === "string" && typeof (entry as { greek?: unknown }).greek === "string").slice(0, 30) };
+    const { asrSuspects, ...rest } = brief;
+    // Suspected errors are shown to the owner, never handed to the translator as facts.
+    state.asrSuspects = validHeardSuspects(asrSuspects);
+    const proposed = (brief.glossary as TranslationGlossaryEntry[]).filter(entry => entry && typeof entry.source === "string" && typeof entry.greek === "string").slice(0, 30);
+    state.brief = { ...rest, glossary: withLexicon(proposed, ctx.run.source.slice(state.sourceRange[0], state.sourceRange[1] + 1).map(c => c.text).join(" ")) };
   }
   if (!state.scopes) {
     const empty = ctx.run.source.map(cue => ({ ...cue, text: "" }));
@@ -476,7 +487,7 @@ export function validNumberFixes(value: unknown): NumberFixes {
  *  a scope that passes becomes ready, approved by the owner instead of the model reviewer. Pure: no write. */
 export function applyOwnerTexts(state: RunState, run: RunSource, proposals: Record<string, unknown> = {}, fixes: NumberFixes = {}) {
   const ctx = { run } as Ctx, next = structuredClone(state);
-  const scopes = (next.scopes ?? []).filter(scope => scope.status !== "ready").map(scope => {
+  const scopes = (next.scopes ?? []).filter(scope => scope.status !== "ready" || Object.hasOwn(proposals, scope.id)).map(scope => {
     const saved = scope.texts, count = slotsFor(packetFor(ctx, next, scope)).length;
     const supplied = Object.hasOwn(proposals, scope.id);
     const proposed = supplied ? textsFrom({ items: [{ id: scope.id, texts: proposals[scope.id] }] }, scope.id, count) : undefined;
@@ -490,7 +501,7 @@ export function applyOwnerTexts(state: RunState, run: RunSource, proposals: Reco
       Object.assign(scope, candidate, { ownerApproved: true });
     }
     const starts = new Map(built.packet.words.map(w => [w.wordId, w.startMs]));
-    return { id: scope.id, applied: scope.status === "ready", ...(problem ? { problem } : {}),
+    return { id: scope.id, applied: supplied ? !problem && scope.status === "ready" : scope.status === "ready", ...(problem ? { problem } : {}),
       slots: built.slots.map((slot, i) => [slot.english, slot.hardChars, texts?.[i] ?? "", Math.floor((starts.get(slot.firstWordId) ?? 0) / 1000), saved?.[i] ?? ""] as const),
       numberDiffs: (built.events ?? []).flatMap(event => {
         const range = event.sourceWordRange!, english = tokensText(correctedTokens(ctx, next, candidate).slice(range[0], range[1] + 1));
@@ -518,11 +529,12 @@ function correctedTokens(ctx: Ctx, state: RunState, ...only: ScopeState[]) {
 }
 
 /** Full-run publication package (pure). Throws when anything is missing or fails a gate. */
-export function publicationPackage(state: RunState, run: RunSource, model: string) {
+export function publicationPackage(state: RunState, run: RunSource, model: string, byOwner = false) {
   const results = (state.scopes ?? []).map(scope => { if (scope.status !== "ready" || !scope.result) throw Error("Λείπει ολοκληρωμένο τμήμα."); return scope.result; });
   const empty = run.source.map(cue => ({ ...cue, text: "" }));
   const track = assembleWordAuthoring(run.source, empty, run.evidence, results, { numbers: false });
-  return buildPublication(track.events, correctedTokens({ run } as Ctx, state), state.captureHash, model, (state.scopes ?? []).filter(s => s.ownerApproved).length);
+  return buildPublication(track.events, correctedTokens({ run } as Ctx, state), state.captureHash, model, (state.scopes ?? []).filter(s => s.ownerApproved).length,
+    { proposals: state.asrSuspects, byOwner });
 }
 
 /** Sample measurement shown before a full run. */

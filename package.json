@@ -1,6 +1,6 @@
 {
   "name": "greektube-subs",
-  "version": "7.42.1",
+  "version": "7.43.0",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -36,6 +36,7 @@
     "test:auto-subtitles": "node --experimental-strip-types scripts/auto-subtitles.test.mjs",
     "test:published-subtitles": "node --experimental-strip-types scripts/published-subtitles.test.mjs",
     "test:cue-edit": "node --experimental-strip-types scripts/cue-edit.test.mjs",
+    "test:lexicon": "node --experimental-strip-types scripts/lexicon.test.mjs",
     "test:published-store": "scripts/with-local-postgres.sh scripts/published-store.test.mjs",
     "test:auto-batched": "scripts/with-local-postgres.sh scripts/auto-batched.test.mjs"
   },
