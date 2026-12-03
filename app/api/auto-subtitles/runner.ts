@@ -3,7 +3,7 @@ import { TRANSCRIPT_VERSION } from "../shared-cache";
 import { publishTranscript } from "../transcript-blob";
 import type { Sql } from "../published-store";
 import { foundationSubtitleJson } from "../captions/word-authoring-provider";
-import type { RunState } from "./batched";
+import { inspectScopes, type RunState } from "./batched";
 import { createRunStore } from "./run-store";
 import { runStep as driveStep, startRun as driveStart, type DriveDeps } from "./drive";
 
@@ -31,4 +31,11 @@ export async function runSummary(videoId: string, kind?: RunState["kind"]) {
     // Owner-only diagnostics: the Greek texts of scopes that did not pass, so the failing slots can be inspected.
     flaggedTexts: scopes?.filter(s => s.status === "flagged" && s.texts).map(s => ({ id: s.id, issue: s.issue, texts: s.texts })) ?? [],
     ...(latest.state.kind === "sample" ? { sampleEvents: scopes?.flatMap(s => s.result?.events.map(e => ({ start: e.start, duration: e.duration, text: e.text })) ?? []) } : {}) };
+}
+
+/** Owner-only dry run of the latest full run's unfinished scopes (reads only). */
+export async function checkRun(videoId: string, texts?: Record<string, unknown>) {
+  const latest = await store.latest(videoId, "full");
+  const loaded = latest ? await store.load(latest.state.runId) : null;
+  return loaded ? { runId: loaded.state.runId, scopes: inspectScopes(loaded.state, loaded.source, texts) } : null;
 }
