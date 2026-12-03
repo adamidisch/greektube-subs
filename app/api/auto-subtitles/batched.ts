@@ -5,8 +5,8 @@ import { FINAL_SUBTITLE_REVIEW_PROMPT, finalCandidateHash, finalReviewEvents, va
 import { assembleWordAuthoring, authorWordPhrases, buildWordAuthoringPacket, parseWordPhrases, planWordAuthoring, wordSemanticKey,
   WORD_TRANSLATION_PROMPT, type WordAuthoringPacket, type WordAuthoringResult } from "../captions/word-authoring.ts";
 import { WordAuthoringProviderError } from "../captions/word-authoring-provider.ts";
-import { buildPublication, type AutoIssue } from "./publication.ts";
-import type { CapturedToken } from "./youtube-words.ts";
+import { buildPublication, displayNumbersMatch, type AutoIssue } from "./publication.ts";
+import { tokensText, type CapturedToken } from "./youtube-words.ts";
 
 /**
  * Batched automatic subtitles (Phase 2 of the storage/efficiency plan).
@@ -456,6 +456,23 @@ export function remainingIssues(state: RunState, source: TimedCue[]): AutoIssue[
     const cues = source.slice(scope.range[0], scope.range[1] + 1);
     return { start: cues[0].start, end: cues.at(-1)!.start + cues.at(-1)!.duration, english: cues.map(c => c.text).join(" ").slice(0, 300),
       issue: scope.status === "flagged" ? scope.issue || "Χρειάζεται έλεγχο." : "Δεν μεταφράστηκε ακόμα (όριο)." };
+  });
+}
+
+/** Dry run of the machine gates on unfinished scopes, with their saved texts or proposed ones. Pure: no AI call, no write. */
+export function inspectScopes(state: RunState, run: RunSource, proposals: Record<string, unknown> = {}) {
+  const ctx = { run } as Ctx;
+  return (state.scopes ?? []).filter(scope => scope.status !== "ready").map(scope => {
+    const count = slotsFor(packetFor(ctx, state, scope)).length;
+    const proposed = Object.hasOwn(proposals, scope.id) ? textsFrom({ items: [{ id: scope.id, texts: proposals[scope.id] }] }, scope.id, count) : undefined;
+    const texts = proposed === null ? undefined : proposed ?? scope.texts;
+    const built = build(ctx, state, { ...scope, texts });
+    return { id: scope.id, ...(proposed === null ? { problem: `expected ${count} texts` } : built.problem ? { problem: built.problem } : {}),
+      slots: built.slots.map((slot, i) => [slot.english, slot.hardChars, texts?.[i] ?? ""] as const),
+      numberDiffs: (built.events ?? []).flatMap(event => {
+        const range = event.sourceWordRange!, english = tokensText(run.tokens.slice(range[0], range[1] + 1));
+        return displayNumbersMatch(english, event.text) ? [] : [{ english, greek: event.text }];
+      }) };
   });
 }
 

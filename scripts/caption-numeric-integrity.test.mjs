@@ -15,3 +15,11 @@ assert.equal(
 assert.equal(numberTokensMatch("early 1980s", "στις αρχές της δεκαετίας του 1990"), false);
 
 console.log("caption numeric integrity regressions passed");
+
+// Drug class names: the "1" of GLP-1 is not a quantity.
+{
+  const { numberTokensMatch } = await import('../app/api/captions/numeric-integrity.ts');
+  const { default: a } = await import('node:assert/strict');
+  a.ok(numberTokensMatch('Glip ones stop within 10 months', 'τα GLP-1 σε 10 μήνες'));
+  a.ok(!numberTokensMatch('Glip ones', 'τα GLP-1 σε 1 χρόνο'));
+}

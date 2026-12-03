@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import pg from 'pg';
 import { createRunStore } from '../app/api/auto-subtitles/run-store.ts';
 import { runStep, startRun } from '../app/api/auto-subtitles/drive.ts';
-import { referenceWords, REFERENCE_RULES, BATCH_BUDGET_REPAIR_PROMPT, BATCH_REVIEW_PROMPT, BATCH_REVIEW_REPAIR_PROMPT, BATCH_TRANSLATE_PROMPT, BRIEF_PROMPT, RUN_LIMITS, healFlagged } from '../app/api/auto-subtitles/batched.ts';
+import { referenceWords, REFERENCE_RULES, BATCH_BUDGET_REPAIR_PROMPT, BATCH_REVIEW_PROMPT, BATCH_REVIEW_REPAIR_PROMPT, BATCH_TRANSLATE_PROMPT, BRIEF_PROMPT, RUN_LIMITS, healFlagged, inspectScopes } from '../app/api/auto-subtitles/batched.ts';
 import { WordAuthoringProviderError } from '../app/api/captions/word-authoring-provider.ts';
 
 // References: pronoun-like English words are handed to the model, and the rules reach the translate and review prompts.
@@ -236,6 +236,17 @@ let readyA;
   assert.ok(saved.scopes.every(s => s.status === 'ready'));
   assert.ok(saved.usage.calls <= 30 && saved.usage.writes <= 10 && p.calls.total === saved.usage.calls);
   assert.equal(published.length, 1);
+  // Dry run of the gates on unfinished scopes: saved texts, proposed texts and a wrong count, without touching the state.
+  const { source } = await store.load(state.runId);
+  const copy = structuredClone(saved);
+  copy.scopes[0].status = 'flagged';
+  const before = JSON.stringify(copy);
+  const [same] = inspectScopes(copy, source);
+  assert.equal(same.problem, undefined);
+  const english = inspectScopes(copy, source, { [same.id]: same.slots.map(() => 'English only') })[0];
+  assert.match(english.problem, /language or punctuation/u);
+  assert.match(inspectScopes(copy, source, { [same.id]: ['Ένα'] })[0].problem, /expected \d+ texts/u);
+  assert.equal(JSON.stringify(copy), before);
   // A sample never heals: its measurement must show the real first-pass result.
   const q = makeProvider({ overBudget: true, stubbornRepair: true, stubbornRounds: 5 }), e = deps(q);
   const sample = await startRun(e, 'JJJJJJJJJJJ', 'sample', { ...short, videoId: 'JJJJJJJJJJJ' });

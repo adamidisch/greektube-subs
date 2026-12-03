@@ -1,3 +1,4 @@
+import { maskDrugNames } from "./numeric-integrity.ts";
 import { FINAL_SUBTITLE_REVIEW_PROMPT, finalReviewEvents, finalCandidateHash, validateFinalReview, assertFinalReviewBinding, type FinalSemanticReview } from "./final-subtitle-review.ts";
 import { glossaryViolations, withApprovedEquivalents } from "./glossary-terms.ts";
 import type { TranslationGlossaryEntry } from "./translation-understanding.ts";
@@ -109,7 +110,7 @@ export function cutSentence(text: string) {
 }
 function numbers(text: string) {
   // Ranges ("10–15", "10-15") count as two numbers, like "10 or 15"; ASR "glute 4" is the transporter GLUT4.
-  const cleaned = text.replace(/\bglu(?:t|te)\s?(\d)\b/giu, "GLUT$1");
+  const cleaned = maskDrugNames(text).replace(/\bglu(?:t|te)\s?(\d)\b/giu, "GLUT$1");
   return (cleaned.match(/(?<![\p{L}\p{N}])[−-]?\d+(?:[.,:/]\d+)*/gu) || [])
     .map(n => n.replace(/\s/gu, "").replace(/,/gu, ".").replace(/[−–]/gu, "-"));
 }
