@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { captureHashOf, captureTokens, evidenceFor, sourceCuesFromTokens, validateCapture, type YoutubeAsrCapture } from "./youtube-words.ts";
-import { advanceBatch, canStartBatch, healFlagged, measure, monthlyStop, newRun, publicationPackage, remainingIssues, RUN_LIMITS, RunStop,
+import { advanceBatch, applyOwnerTexts, stateDigest, validNumberFixes, canStartBatch, healFlagged, measure, monthlyStop, newRun, publicationPackage, remainingIssues, RUN_LIMITS, RunStop,
   type AiCall, type RunSource, type RunState } from "./batched.ts";
 import type { createRunStore } from "./run-store.ts";
 
@@ -90,4 +91,49 @@ export async function runStep(deps: DriveDeps, runId: string) {
     else { state.lastError = error instanceof Error ? error.message.slice(0, 400) : "Άγνωστο σφάλμα"; await finish("failed", state.lastError); }
   }
   return { continue: state.status === "running", state };
+}
+
+export type OwnerInput = { texts?: Record<string, unknown>; numberFixes?: unknown };
+
+async function prepareOwnerRun(deps: DriveDeps, videoId: string, input: OwnerInput) {
+  const latest = await deps.store.latest(videoId, "full");
+  const loaded = latest ? await deps.store.load(latest.state.runId) : null;
+  if (!loaded) return null;
+  const fixes = validNumberFixes(input.numberFixes);
+  const applied = applyOwnerTexts(loaded.state, loaded.source, input.texts, fixes);
+  // Binds a publication to exactly what was checked: same saved run, same texts, same corrections.
+  const digest = createHash("sha256").update(JSON.stringify([loaded.state.runId, stateDigest(loaded.state), input.texts ?? {}, fixes])).digest("hex").slice(0, 16);
+  let built: ReturnType<typeof publicationPackage> | undefined, problem: string | undefined;
+  if (applied.state.scopes?.every(scope => scope.status === "ready")) {
+    try { built = publicationPackage(applied.state, loaded.source, "deepseek-v4-pro"); }
+    catch (error) { problem = error instanceof Error ? error.message : "Ο έλεγχος δημοσίευσης απέτυχε."; }
+  } else problem = "Μένουν τμήματα που δεν περνούν.";
+  return { loaded, applied, digest, built, problem };
+}
+
+/** Owner dry run: every gate up to the finished publication package. No AI call, no write, nothing is published. */
+export async function checkOwnerRun(deps: DriveDeps, videoId: string, input: OwnerInput) {
+  const run = await prepareOwnerRun(deps, videoId, input);
+  if (!run) return null;
+  const { built, problem } = run;
+  return { runId: run.loaded.state.runId, status: run.loaded.state.status, digest: run.digest, scopes: run.applied.scopes,
+    publication: built?.reviewed ? { ok: true, events: built.reviewed.events.length, fastPages: built.reviewed.audit.fastPages, shortPages: built.reviewed.audit.shortPages }
+      : { ok: false, problem, issues: built?.issues ?? [] } };
+}
+
+/** Publishes the owner's texts, only with the digest of a successful dry run. No AI call. */
+export async function publishOwnerRun(deps: DriveDeps, videoId: string, input: OwnerInput, digest: unknown) {
+  const run = await prepareOwnerRun(deps, videoId, input);
+  if (!run) return null;
+  const { loaded, applied, built } = run;
+  if (loaded.state.status === "running" || loaded.state.status === "published") throw Error("Η ροή αυτού του βίντεο τρέχει ή έχει ήδη δημοσιευτεί.");
+  if (digest !== run.digest) throw Error("Τα κείμενα άλλαξαν από τον τελευταίο έλεγχο. Χρειάζεται νέος έλεγχος.");
+  if (!built?.reviewed) throw Error(run.problem || "Ο έλεγχος αριθμών βρήκε διαφορές.");
+  const state = applied.state;
+  if (!await deps.publish(state, built)) throw Error("Η δημοσίευση σε Neon και GitHub δεν ολοκληρώθηκε.");
+  state.status = "published"; state.stopReason = undefined; state.lastError = undefined; state.remaining = []; state.issues = undefined;
+  state.published = { events: built.reviewed.events.length, fastPages: built.reviewed.audit.fastPages, shortPages: built.reviewed.audit.shortPages };
+  state.finishedAt = new Date((deps.now ?? Date.now)()).toISOString();
+  await deps.store.save(state, loaded.version, { neon_bytes: loaded.bytes });
+  return { status: "published" as const, published: state.published };
 }

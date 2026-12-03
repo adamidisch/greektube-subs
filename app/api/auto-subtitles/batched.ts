@@ -3,7 +3,7 @@ import type { SubtitleAudioEvidence } from "../../subtitle-audio-evidence.ts";
 import { auditSubtitleEvents, PAUSE_BORROW_MS, type SubtitleEvent, type TimedCue } from "../../subtitle-track.ts";
 import { FINAL_SUBTITLE_REVIEW_PROMPT, finalCandidateHash, finalReviewEvents, validateFinalReview } from "../captions/final-subtitle-review.ts";
 import { assembleWordAuthoring, authorWordPhrases, buildWordAuthoringPacket, parseWordPhrases, planWordAuthoring, wordSemanticKey,
-  WORD_TRANSLATION_PROMPT, type WordAuthoringPacket, type WordAuthoringResult } from "../captions/word-authoring.ts";
+  WORD_TRANSLATION_PROMPT, type NumberFix, type WordAuthoringPacket, type WordAuthoringResult } from "../captions/word-authoring.ts";
 import { WordAuthoringProviderError } from "../captions/word-authoring-provider.ts";
 import { buildPublication, displayNumbersMatch, type AutoIssue } from "./publication.ts";
 import { tokensText, type CapturedToken } from "./youtube-words.ts";
@@ -44,7 +44,7 @@ export type UsageMetric = keyof typeof MONTHLY_LIMITS;
 export type Slot = { firstWordId: string; lastWordId: string; english: string; seconds: number; maxChars: number; hardChars: number };
 export type ScopeState = {
   id: string; range: [number, number]; status: "pending" | "ready" | "flagged"; issue?: string; healedIssue?: string; attempts?: number;
-  texts?: string[]; healed?: number; budgetRepairs?: number; reviewRepairs?: number; reviewRetries?: number; result?: WordAuthoringResult;
+  texts?: string[]; healed?: number; numberFixes?: NumberFix[]; ownerApproved?: boolean; budgetRepairs?: number; reviewRepairs?: number; reviewRetries?: number; result?: WordAuthoringResult;
 };
 export type CallLog = { label: string; ok: boolean; ms: number; inChars: number; outChars: number; retry?: boolean };
 export type RunUsage = { calls: number; retries: number; failedCalls: number; writes: number; tokensIn: number; tokensOut: number; aiMs: number; log: CallLog[] };
@@ -289,7 +289,8 @@ function packetFor(ctx: Ctx, state: RunState, scope: ScopeState) {
 
 type Built = { packet: WordAuthoringPacket; slots: Slot[]; events?: SubtitleEvent[]; problem?: string };
 function build(ctx: Ctx, state: RunState, scope: ScopeState): Built {
-  const packet = packetFor(ctx, state, scope), slots = slotsFor(packet);
+  const base = packetFor(ctx, state, scope), slots = slotsFor(base);
+  const packet = scope.numberFixes?.length ? { ...base, numberFixes: scope.numberFixes } : base;
   if (!scope.texts || scope.texts.length !== slots.length) return { packet, slots, problem: "missing translation" };
   try {
     const phrases = parseWordPhrases({ phrases: slots.map((slot, i) => ({ firstWordId: slot.firstWordId, lastWordId: slot.lastWordId, text: scope.texts![i] })) }, packet);
@@ -459,21 +460,61 @@ export function remainingIssues(state: RunState, source: TimedCue[]): AutoIssue[
   });
 }
 
-/** Dry run of the machine gates on unfinished scopes, with their saved texts or proposed ones. Pure: no AI call, no write. */
-export function inspectScopes(state: RunState, run: RunSource, proposals: Record<string, unknown> = {}) {
-  const ctx = { run } as Ctx;
-  return (state.scopes ?? []).filter(scope => scope.status !== "ready").map(scope => {
-    const count = slotsFor(packetFor(ctx, state, scope)).length;
-    const proposed = Object.hasOwn(proposals, scope.id) ? textsFrom({ items: [{ id: scope.id, texts: proposals[scope.id] }] }, scope.id, count) : undefined;
-    const texts = proposed === null ? undefined : proposed ?? scope.texts;
-    const built = build(ctx, state, { ...scope, texts });
-    return { id: scope.id, ...(proposed === null ? { problem: `expected ${count} texts` } : built.problem ? { problem: built.problem } : {}),
-      slots: built.slots.map((slot, i) => [slot.english, slot.hardChars, texts?.[i] ?? ""] as const),
+export type NumberFixes = Record<string, NumberFix[]>;
+
+export function validNumberFixes(value: unknown): NumberFixes {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== "object" || Array.isArray(value)) throw Error("Μη έγκυρες διορθώσεις αριθμών.");
+  for (const list of Object.values(value as NumberFixes)) {
+    if (!Array.isArray(list) || list.length > 5 || list.some(fix => !/^\d{1,7}$/u.test(fix?.heard) || !/^(?:\d{1,7}|\d{1,3}(?:\.\d{3})+)$/u.test(fix?.actual)))
+      throw Error("Μη έγκυρες διορθώσεις αριθμών.");
+  }
+  return value as NumberFixes;
+}
+
+/** Owner-written texts for unfinished scopes: the same machine gates, no AI call. Works on a copy of the state;
+ *  a scope that passes becomes ready, approved by the owner instead of the model reviewer. Pure: no write. */
+export function applyOwnerTexts(state: RunState, run: RunSource, proposals: Record<string, unknown> = {}, fixes: NumberFixes = {}) {
+  const ctx = { run } as Ctx, next = structuredClone(state);
+  const scopes = (next.scopes ?? []).filter(scope => scope.status !== "ready").map(scope => {
+    const saved = scope.texts, count = slotsFor(packetFor(ctx, next, scope)).length;
+    const supplied = Object.hasOwn(proposals, scope.id);
+    const proposed = supplied ? textsFrom({ items: [{ id: scope.id, texts: proposals[scope.id] }] }, scope.id, count) : undefined;
+    const texts = proposed === null ? undefined : proposed ?? saved;
+    const candidate: ScopeState = { ...scope, texts, ...(fixes[scope.id] ? { numberFixes: fixes[scope.id] } : {}) };
+    const built = build(ctx, next, candidate);
+    const problem = proposed === null ? `expected ${count} texts` : built.problem;
+    if (supplied && !problem && built.events) {
+      const events = finalReviewEvents(built.events), contextKey = wordSemanticKey(built.packet);
+      accept(candidate, built, { status: "approved", candidateHash: finalCandidateHash(contextKey, built.events), reviewedEventIds: events.map(e => e.eventId), findings: [] });
+      Object.assign(scope, candidate, { ownerApproved: true });
+    }
+    const starts = new Map(built.packet.words.map(w => [w.wordId, w.startMs]));
+    return { id: scope.id, applied: scope.status === "ready", ...(problem ? { problem } : {}),
+      slots: built.slots.map((slot, i) => [slot.english, slot.hardChars, texts?.[i] ?? "", Math.floor((starts.get(slot.firstWordId) ?? 0) / 1000), saved?.[i] ?? ""] as const),
       numberDiffs: (built.events ?? []).flatMap(event => {
-        const range = event.sourceWordRange!, english = tokensText(run.tokens.slice(range[0], range[1] + 1));
-        return displayNumbersMatch(english, event.text) ? [] : [{ english, greek: event.text }];
+        const range = event.sourceWordRange!, english = tokensText(correctedTokens(ctx, next, candidate).slice(range[0], range[1] + 1));
+        return displayNumbersMatch(english, event.text) ? [] : [{ start: event.start, english, greek: event.text }];
       }) };
   });
+  return { state: next, scopes };
+}
+
+/** The English words with the owner-approved number corrections of the given scopes applied (a copy). */
+function correctedTokens(ctx: Ctx, state: RunState, ...only: ScopeState[]) {
+  const scopes = (only.length ? only : state.scopes ?? []).filter(scope => scope.numberFixes?.length);
+  if (!scopes.length) return ctx.run.tokens;
+  const tokens = ctx.run.tokens.map(token => ({ ...token }));
+  for (const scope of scopes) {
+    const indices = packetFor(ctx, state, scope).words.map(w => Number(w.wordId.slice(1)) - 1);
+    for (const fix of scope.numberFixes!) {
+      const exact = new RegExp(`(?<!\\d)${fix.heard}(?!\\d)`, "u");
+      const hits = indices.filter(i => exact.test(tokens[i]?.piece ?? ""));
+      if (hits.length !== 1) throw Error(`Η διόρθωση αριθμού ${fix.heard} δεν αντιστοιχεί σε ακριβώς μία λέξη στο ${scope.id}.`);
+      tokens[hits[0]].piece = tokens[hits[0]].piece.replace(exact, fix.actual.replace(/\./gu, ""));
+    }
+  }
+  return tokens;
 }
 
 /** Full-run publication package (pure). Throws when anything is missing or fails a gate. */
@@ -481,7 +522,7 @@ export function publicationPackage(state: RunState, run: RunSource, model: strin
   const results = (state.scopes ?? []).map(scope => { if (scope.status !== "ready" || !scope.result) throw Error("Λείπει ολοκληρωμένο τμήμα."); return scope.result; });
   const empty = run.source.map(cue => ({ ...cue, text: "" }));
   const track = assembleWordAuthoring(run.source, empty, run.evidence, results, { numbers: false });
-  return buildPublication(track.events, run.tokens, state.captureHash, model);
+  return buildPublication(track.events, correctedTokens({ run } as Ctx, state), state.captureHash, model, (state.scopes ?? []).filter(s => s.ownerApproved).length);
 }
 
 /** Sample measurement shown before a full run. */
