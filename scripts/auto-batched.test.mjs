@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import pg from 'pg';
 import { createRunStore } from '../app/api/auto-subtitles/run-store.ts';
 import { runStep, startRun } from '../app/api/auto-subtitles/drive.ts';
-import { referenceWords, REFERENCE_RULES, BATCH_BUDGET_REPAIR_PROMPT, BATCH_REVIEW_PROMPT, BATCH_REVIEW_REPAIR_PROMPT, BATCH_TRANSLATE_PROMPT, BRIEF_PROMPT, RUN_LIMITS } from '../app/api/auto-subtitles/batched.ts';
+import { referenceWords, REFERENCE_RULES, BATCH_BUDGET_REPAIR_PROMPT, BATCH_REVIEW_PROMPT, BATCH_REVIEW_REPAIR_PROMPT, BATCH_TRANSLATE_PROMPT, BRIEF_PROMPT, RUN_LIMITS, healFlagged } from '../app/api/auto-subtitles/batched.ts';
 import { WordAuthoringProviderError } from '../app/api/captions/word-authoring-provider.ts';
 
 // References: pronoun-like English words are handed to the model, and the rules reach the translate and review prompts.
@@ -107,7 +107,18 @@ let readyA;
   assert.equal(p.calls.by.brief, before.brief, 'brief reused');
   const continued = await dbState(next.runId);
   assert.equal(continued.scopes.filter(s => s.status === 'ready').length >= readyA, true);
-  assert.equal(continued.usage.log[0].label, 'translate');
+  // Saved texts of unfinished scopes are measured again, not bought again.
+  for (const scope of next.scopes.filter(s => s.status === 'pending' && s.texts))
+    assert.deepEqual(scope.texts, saved.scopes.find(s => s.id === scope.id).texts);
+  assert.notEqual(continued.usage.log[0].label, 'brief');
+}
+
+// A scope that fails twice for the same reason is not healed (paid for) again in the same run.
+{
+  const state = { kind: 'full', limits: { calls: 30, writes: 10 }, usage: { calls: 5, writes: 2 }, scopes: [{ id: 'S001', status: 'flagged', texts: ['α'], issue: 'ίδιο πρόβλημα' }] };
+  assert.equal(healFlagged(state), 1);
+  Object.assign(state.scopes[0], { status: 'flagged', issue: 'ίδιο πρόβλημα' });
+  assert.equal(healFlagged(state), 0);
 }
 
 // B. Expensive batches (every text over budget, every review with findings): the call cap stops the run before call 31.
