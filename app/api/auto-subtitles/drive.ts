@@ -3,6 +3,7 @@ import { correctHeard, type HeardFix } from "./lexicon.ts";
 import { captureHashOf, captureTokens, evidenceFor, sourceCuesFromTokens, validateCapture, type YoutubeAsrCapture } from "./youtube-words.ts";
 import { advanceBatch, applyOwnerTexts, stateDigest, validNumberFixes, canStartBatch, healFlagged, measure, monthlyStop, newRun, publicationPackage, remainingIssues, RUN_LIMITS, RunStop,
   type AiCall, type RunSource, type RunState } from "./batched.ts";
+import { applyReviewEdits, parseReviewEdits } from "./review-edits.ts";
 import type { createRunStore } from "./run-store.ts";
 
 export type DriveDeps = {
@@ -82,7 +83,7 @@ export async function runStep(deps: DriveDeps, runId: string) {
           const built = publicationPackage(state, run, "deepseek-v4-pro");
           if (built.issues) { state.issues = built.issues; await finish("held", "Ο έλεγχος αριθμών βρήκε διαφορές."); break; }
           // Suspicious points wait for the owner; a clean video is published on its own.
-          if (built.suspects.length) { state.issues = built.suspects.slice(0, 80); await finish("held", `Υπάρχουν ${built.suspects.length} σημεία που θέλουν έλεγχο.`); break; }
+          if (built.suspects.length) { state.issues = built.suspects.slice(0, 200); await finish("held", `Υπάρχουν ${built.suspects.length} σημεία που θέλουν έλεγχο.`); break; }
           if (!await deps.publish(state, built)) throw Error("Η δημοσίευση σε Neon και GitHub δεν ολοκληρώθηκε.");
           state.published = { events: built.reviewed!.events.length, fastPages: built.reviewed!.audit.fastPages, shortPages: built.reviewed!.audit.shortPages };
           await finish("published");
@@ -99,7 +100,8 @@ export async function runStep(deps: DriveDeps, runId: string) {
   return { continue: state.status === "running", state };
 }
 
-export type OwnerInput = { texts?: Record<string, unknown>; numberFixes?: unknown };
+/** edits: corrections of single subtitles from the «Ύποπτα» screen, [{ cueIndex, text, expectedText }]. */
+export type OwnerInput = { texts?: Record<string, unknown>; numberFixes?: unknown; edits?: unknown };
 
 async function prepareOwnerRun(deps: DriveDeps, videoId: string, input: OwnerInput) {
   const latest = await deps.store.latest(videoId, "full");
@@ -107,14 +109,21 @@ async function prepareOwnerRun(deps: DriveDeps, videoId: string, input: OwnerInp
   if (!loaded) return null;
   const fixes = validNumberFixes(input.numberFixes);
   const applied = applyOwnerTexts(loaded.state, loaded.source, input.texts, fixes);
+  const parsedEdits = parseReviewEdits(input.edits);
+  if ("error" in parsedEdits) throw Error(parsedEdits.error);
+  const edits = parsedEdits.edits;
   // Binds a publication to exactly what was checked: same saved run, same texts, same corrections.
-  const digest = createHash("sha256").update(JSON.stringify([loaded.state.runId, stateDigest(loaded.state), input.texts ?? {}, fixes])).digest("hex").slice(0, 16);
+  const digest = createHash("sha256").update(JSON.stringify([loaded.state.runId, stateDigest(loaded.state), input.texts ?? {}, fixes, edits])).digest("hex").slice(0, 16);
   let built: ReturnType<typeof publicationPackage> | undefined, problem: string | undefined;
   const refused = applied.scopes.some(scope => scope.problem);
   if (!refused && applied.state.scopes?.every(scope => scope.status === "ready")) {
     try { built = publicationPackage(applied.state, loaded.source, "deepseek-v4-pro", true); }
     catch (error) { problem = error instanceof Error ? error.message : "Ο έλεγχος δημοσίευσης απέτυχε."; }
   } else problem = "Μένουν τμήματα που δεν περνούν.";
+  if (built?.reviewed && edits.length) {
+    const edited = applyReviewEdits(built, edits);
+    if ("error" in edited) { problem = edited.error; built = undefined; } else built = edited;
+  }
   return { loaded, applied, digest, built, problem };
 }
 

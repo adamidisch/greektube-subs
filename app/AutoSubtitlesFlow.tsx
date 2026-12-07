@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { tr } from "./app-language";
+import SuspectsReview, { isReviewable } from "./SuspectsReview";
 
-type Issue = { start: number; end: number; english: string; issue: string };
+type Issue = { start: number; end: number; english: string; issue: string; index?: number; label?: string; reason?: string; greek?: string };
 type Summary = {
   status: "none" | "running" | "held" | "published" | "failed";
   stage?: "understanding" | "authoring" | "publishing" | "done";
@@ -133,6 +134,10 @@ export default function AutoSubtitlesFlow({ videoId, start, openVideo }: { video
     detail = summary.lastError || "";
   }
   if (!start && (!summary || summary.status === "none")) return null;
+
+  if (summary?.status === "held" && isReviewable(summary.issues)) return <div className="auto-subtitles-flow">
+    <SuspectsReview key={`${summary.issues!.length}:${summary.issues![0].start}`} videoId={videoId} issues={summary.issues!} onPublished={() => { void refresh().catch(() => undefined); }} />
+  </div>;
 
   return <div className="auto-subtitles-flow" aria-live="polite">
     {headline && <p className="auto-subtitles-headline">{headline}</p>}

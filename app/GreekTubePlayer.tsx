@@ -476,6 +476,11 @@ export default function GreekTubePlayer() {
   const player=useRef<Player|null>(null);
   const readyCaptionsCache=useRef(new Map<string,Promise<Captions|null>>());
   const playWhenReady=useRef(false);
+  const seekRequest=useRef<(time:number,videoId?:string)=>boolean>(()=>false);
+  useEffect(()=>{
+    const listen=(event:Event)=>{const detail=(event as CustomEvent<{seconds?:number;videoId?:string}>).detail;if(typeof detail?.seconds!=="number")return;if(seekRequest.current(detail.seconds,detail.videoId))event.preventDefault();};
+    window.addEventListener("greektube:seek",listen);return()=>window.removeEventListener("greektube:seek",listen);
+  },[]);
   const pendingPlayerStart=useRef(0);
   const pendingShareSpeed=useRef<number|null>(null);
   const transcript=useRef<HTMLDivElement>(null);
@@ -1232,6 +1237,7 @@ export default function GreekTubePlayer() {
     revealPlayerUi();
   }
   function seek(time:number){seekPlayer(time);currentPlayer()?.playVideo();}
+  seekRequest.current=(time,videoId)=>{if(videoId&&selected?.id!==videoId)return false;if(!currentPlayer())return false;seek(time);return true;};
   function skip(seconds:number){
     const base=keyboardSeekTarget.current??reliableTime();
     keyboardSeekTarget.current=base+seconds;
