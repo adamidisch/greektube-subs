@@ -4,6 +4,7 @@ import { correctHeard, withLexicon } from '../app/api/auto-subtitles/lexicon.ts'
 import { findSuspects, validHeardSuspects } from '../app/api/auto-subtitles/suspects.ts';
 import { captureTokens, tokensText } from '../app/api/auto-subtitles/youtube-words.ts';
 import { displayNumbersMatch } from '../app/api/auto-subtitles/publication.ts';
+import { parseReviewEdits } from '../app/api/auto-subtitles/review-edits.ts';
 
 const spoken = text => text.split(' ').map((word, i) => ({ startMs: i * 500, text: word }));
 const fixed = text => correctHeard(spoken(text)).words.map(w => w.text).join(' ');
@@ -39,4 +40,14 @@ assert.deepEqual(check(['a snack before bed raises it', 'the GLP-1s like Ozempic
 assert.deepEqual(check(['very very slowly with Dr. Smith, a molecule that punches well above its weight'], ['πολύ πολύ αργά με τον Dr. Smith, μόριο με δράση πολύ μεγαλύτερη από το μέγεθός του']), []);
 
 assert.deepEqual(check(['occasionally as a feast', 'one at a time, the aquatic ape'], ['κάπου κάπου, σαν γιορτή', 'μία μία, «aquatic ape». «Τι είναι;» Τώρα ξέρω.']), []);
+
+// 5. The «Ύποπτα» screen gets the position, a short label, the reason and the Greek line of every point.
+const point = findSuspects(cues(['one of the best. Over,300 people']), cues(['Από τις καλύτερες. Πάνω από 300']))[0];
+assert.equal(point.index, 0);
+assert.equal(point.label, 'Χαμένο ψηφίο');
+assert.match(point.reason, /Ίσως χάθηκε ψηφίο/u);
+assert.equal(point.greek, 'Από τις καλύτερες. Πάνω από 300');
+assert.deepEqual(parseReviewEdits(undefined), { edits: [] });
+assert.deepEqual(parseReviewEdits([{ cueIndex: 3, text: ' Καλό. ', expectedText: 'Κακό.' }]), { edits: [{ cueIndex: 3, text: 'Καλό.', expectedText: 'Κακό.' }] });
+assert.ok('error' in parseReviewEdits('x') && 'error' in parseReviewEdits([{ cueIndex: 1, text: '', expectedText: 'a' }]));
 console.log('lexicon: ok');

@@ -280,6 +280,30 @@ let readyA;
   assert.equal(published[0].built.reviewed.approvalLevel, 'owner_approved');
   assert.ok(published[0].built.english.some(cue => cue.text.includes(actual)), 'the English transcript carries the corrected number');
   assert.equal((await dbState(held.runId)).status, 'published');
+  // Corrections made on the «Ύποπτα» screen: checked with their own digest, applied before publication, no AI call.
+  {
+    const after = await dbState(held.runId);
+    after.status = 'held';
+    await store.save(after, (await store.load(held.runId)).version, {});
+    const expected = published[0].built.greek[0].text, edited = expected.replace(/([\s.,;!?…]*)$/u, ' ακόμη$1');
+    assert.notEqual(edited, expected);
+    const edits = [{ cueIndex: 0, text: edited, expectedText: expected }];
+    const calls = p.calls.total;
+    const base = await checkOwnerRun(d, held.videoId, {});
+    const checked = await checkOwnerRun(d, held.videoId, { edits });
+    assert.equal(checked.publication.ok, true, JSON.stringify(checked.publication));
+    assert.notEqual(checked.digest, base.digest, 'the digest covers the corrections');
+    assert.match((await checkOwnerRun(d, held.videoId, { edits: [{ ...edits[0], expectedText: 'άλλο' }] })).publication.problem, /άλλαξε/u);
+    published.length = 0;
+    await assert.rejects(publishOwnerRun(d, held.videoId, { edits }, base.digest), /νέος έλεγχος/u);
+    assert.equal(published.length, 0);
+    assert.equal((await publishOwnerRun(d, held.videoId, { edits }, checked.digest)).status, 'published');
+    assert.equal(published[0].built.greek[0].text, edited);
+    assert.equal(published[0].built.reviewed.events[0].text, edited);
+    assert.equal(published[0].built.reviewed.approvalLevel, 'owner_approved');
+    assert.match(published[0].built.reviewed.reviewNote, /διόρθωσε 1 υπότιτλο/u);
+    assert.equal(p.calls.total, calls, 'no AI call');
+  }
   // A sample never heals: its measurement must show the real first-pass result.
   const q = makeProvider({ overBudget: true, stubbornRepair: true, stubbornRounds: 5 }), e = deps(q);
   const sample = await startRun(e, 'JJJJJJJJJJJ', 'sample', { ...short, videoId: 'JJJJJJJJJJJ' });

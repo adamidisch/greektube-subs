@@ -32,11 +32,11 @@ const said = (text: string, phrase: string) => new RegExp(`(?<![\\p{L}\\p{N}])${
  */
 export function findSuspects(english: TimedCue[], greek: TimedCue[], proposals: HeardSuspect[] = []): AutoIssue[] {
   const found: AutoIssue[] = [], seen = new Set<string>();
-  const add = (index: number, key: string, issue: string) => {
+  const add = (index: number, key: string, issue: string, label: string) => {
     if (seen.has(`${key}:${index}`)) return;
     seen.add(`${key}:${index}`);
     found.push({ start: english[index].start, end: english[index].start + english[index].duration, english: english[index].text,
-      issue: `${issue} Ελληνικά: «${greek[index].text}»` });
+      issue: `${issue} Ελληνικά: «${greek[index].text}»`, index, label, reason: issue, greek: greek[index].text });
   };
   const join = (cues: TimedCue[], from: number, to: number) => cues.slice(Math.max(0, from), to + 1).map(c => c.text).join(" ");
   const transcript = english.map(c => c.text).join(" ");
@@ -47,25 +47,25 @@ export function findSuspects(english: TimedCue[], greek: TimedCue[], proposals: 
       const pair = join(english, i, i + 1), match = pair.match(entry.english);
       if (match && match.index! < own.length) {
         const around = join(greek, i - 1, i + 2);
-        if (entry.wrong?.test(join(greek, i, i + 1))) add(i, entry.term, `Λάθος ή κατά λέξη απόδοση του «${entry.term}». Σωστό: «${entry.greek[0]}».`);
-        else if (!entry.idiom && !entry.greek.some(rendering => renderingPresent(around, rendering))) add(i, entry.term, `Ο όρος «${entry.term}» δεν αποδόθηκε όπως στο λεξικό.`);
+        if (entry.wrong?.test(join(greek, i, i + 1))) add(i, entry.term, `Λάθος ή κατά λέξη απόδοση του «${entry.term}». Σωστό: «${entry.greek[0]}».`, "Λάθος όρος");
+        else if (!entry.idiom && !entry.greek.some(rendering => renderingPresent(around, rendering))) add(i, entry.term, `Ο όρος «${entry.term}» δεν αποδόθηκε όπως στο λεξικό.`, "Όρος λεξικού");
       }
       for (const rule of entry.heard ?? []) {
         if (rule.only && !rule.only.test(transcript)) continue;
-        if (said(own, rule.as) || said(line, rule.as)) add(i, rule.as, `Λάθος αναγνώρισης στα αγγλικά: «${rule.as}» αντί για «${rule.is}».`);
+        if (said(own, rule.as) || said(line, rule.as)) add(i, rule.as, `Λάθος αναγνώρισης στα αγγλικά: «${rule.as}» αντί για «${rule.is}».`, "Λάθος αναγνώριση");
       }
     }
     const lost = own.match(LOST_DIGIT);
-    if (lost) add(i, "digit", `Στα αγγλικά γράφει «${lost[0]}». Ίσως χάθηκε ψηφίο του αριθμού.`);
-    if (CONNECTORS.test(line)) add(i, "glued", "Δύο προτάσεις χωρίς τελεία ανάμεσά τους.");
+    if (lost) add(i, "digit", `Στα αγγλικά γράφει «${lost[0]}». Ίσως χάθηκε ψηφίο του αριθμού.`, "Χαμένο ψηφίο");
+    if (CONNECTORS.test(line)) add(i, "glued", "Δύο προτάσεις χωρίς τελεία ανάμεσά τους.", "Κολλημένες προτάσεις");
     const twice = line.match(REPEAT);
-    if (twice && !DOUBLED.has(twice[1].toLowerCase())) add(i, "twice", `Η λέξη «${twice[1]}» γράφτηκε δύο φορές.`);
+    if (twice && !DOUBLED.has(twice[1].toLowerCase())) add(i, "twice", `Η λέξη «${twice[1]}» γράφτηκε δύο φορές.`, "Διπλή λέξη");
     const left = line.match(UNTRANSLATED)?.[0];
-    if (left && said(join(english, i - 1, i + 1), left)) add(i, "english", `Η αγγλική φράση «${left}» έμεινε αμετάφραστη.`);
+    if (left && said(join(english, i - 1, i + 1), left)) add(i, "english", `Η αγγλική φράση «${left}» έμεινε αμετάφραστη.`, "Αμετάφραστο");
   }
   for (const proposal of proposals) {
     const index = english.findIndex(cue => said(cue.text, proposal.heard));
-    if (index >= 0) add(index, `proposal:${proposal.heard}`, `Πιθανό λάθος αναγνώρισης: «${proposal.heard}», ίσως «${proposal.probably}».`);
+    if (index >= 0) add(index, `proposal:${proposal.heard}`, `Πιθανό λάθος αναγνώρισης: «${proposal.heard}», ίσως «${proposal.probably}».`, "Πιθανό λάθος ήχου");
   }
   return found.sort((a, b) => a.start - b.start);
 }

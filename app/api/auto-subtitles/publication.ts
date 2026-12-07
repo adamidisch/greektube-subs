@@ -15,7 +15,8 @@ export function displayNumbersMatch(english: string, greek: string) {
   return right.every(token => spoken.has(token));
 }
 
-export type AutoIssue = { start: number; end: number; english: string; issue: string };
+/** One point the owner must look at. index/label/reason/greek are present for display-level checks (the «Ύποπτα» screen). */
+export type AutoIssue = { start: number; end: number; english: string; issue: string; index?: number; label?: string; reason?: string; greek?: string };
 
 /** Pure: one English cue and one Greek cue per display event, approved at the auto_checked level. */
 export function buildPublication(trackEvents: SubtitleEvent[], tokens: CapturedToken[], captureHash: string, model: string, ownerScopes = 0,

@@ -1,0 +1,41 @@
+/* GreekTube 7.44.0: «Ύποπτα» screen. Tonal cards on the panel, dark and light designed separately, text never below 14px. */
+.ysr{--y-card:#151820;--y-bd:rgba(255,255,255,.09);--y-tx:#F2F3F6;--y-mu:#AEB3BD;--y-ac:#A0B4FD;--y-af:#8783DD;--y-ab:rgba(135,131,221,.16);--y-ok:#7BC8A4;--y-bad:#F2A0A0;--y-in:#0F1218;--y-tr:#262B36;--y-hover:rgba(255,255,255,.06);
+  display:block;box-sizing:border-box;width:100%;max-width:720px;margin:0 auto;color:var(--y-tx);font-family:var(--font-ui,Inter),-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left}
+html[data-theme="light"] .ysr{--y-card:#FFFFFF;--y-bd:#E7E2D8;--y-tx:#1C1E23;--y-mu:#5E6470;--y-ac:#534AB7;--y-af:#6E5FCD;--y-ab:#EEEDFE;--y-ok:#2E7D5B;--y-bad:#B3261E;--y-in:#F6F4EF;--y-tr:#E4E0D7;--y-hover:rgba(40,32,20,.05)}
+.ysr *{box-sizing:border-box}
+.ysr .ysr-title{margin:0;color:var(--y-tx);font-size:22px;font-weight:600;line-height:1.25;letter-spacing:-.01em}
+.ysr .ysr-sub{margin:6px 0 14px;color:var(--y-mu);font-size:14px;line-height:1.5}
+.ysr .ysr-count{display:flex;justify-content:space-between;gap:12px;margin:0 0 8px;color:var(--y-mu);font-size:14px;line-height:1.4}
+.ysr .ysr-bar{height:6px;margin:0 0 16px;overflow:hidden;border-radius:6px;background:var(--y-tr)}
+.ysr .ysr-bar>span{display:block;height:100%;border-radius:6px;background:var(--y-af);transition:width .35s ease}
+.ysr .ysr-list{display:grid;gap:12px;margin:0 0 16px;padding:0;list-style:none}
+.ysr .ysr-card{min-width:0;margin:0;padding:14px;border:1px solid var(--y-bd);border-radius:14px;background:var(--y-card);color:var(--y-tx)}
+.ysr .ysr-card.editing{border-color:var(--y-af)}
+.ysr .ysr-card.done{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;color:var(--y-mu);font-size:14px}
+.ysr .ysr-ok{display:inline-flex;color:var(--y-ok)}
+.ysr .ysr-state{flex:1 1 auto;color:var(--y-mu);font-size:14px}
+.ysr .ysr-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ysr .ysr-time{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid var(--y-bd);border-radius:10px;background:var(--y-in);color:var(--y-tx);font:500 14px var(--font-geist-mono),ui-monospace,monospace;cursor:pointer}
+.ysr .ysr-time:hover{border-color:var(--y-af)}
+.ysr .ysr-tag{display:inline-flex;align-items:center;min-height:28px;padding:0 10px;border-radius:8px;background:var(--y-ab);color:var(--y-ac);font-size:14px;font-weight:500;line-height:1.2}
+.ysr .ysr-en{margin:12px 0 0;color:var(--y-mu);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.ysr .ysr-gr{margin:8px 0 0;color:var(--y-tx);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.ysr .ysr-why{margin:8px 0 0;color:var(--y-mu);font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.ysr .ysr-field{display:block;width:100%;min-height:76px;margin:10px 0 0;padding:10px 12px;border:1px solid var(--y-af);border-radius:10px;background:var(--y-in);color:var(--y-tx);font:400 16px/1.45 var(--font-ui,Inter),-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;resize:vertical}
+.ysr .ysr-field:focus-visible{outline:2px solid var(--y-af);outline-offset:2px}
+.ysr .ysr-cnt{margin:6px 2px 0;color:var(--y-mu);font-size:14px}
+.ysr .ysr-cnt.over,.ysr .ysr-err{color:var(--y-bad)}
+.ysr .ysr-err{margin:6px 2px 0;font-size:14px;line-height:1.4}
+.ysr .ysr-acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.ysr .ysr-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;padding:0 16px;border:1px solid var(--y-bd);border-radius:10px;background:transparent;color:var(--y-tx);font:500 15px var(--font-ui,Inter),-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
+.ysr .ysr-btn:hover{background:var(--y-hover)}
+.ysr .ysr-btn.q{border-color:transparent;color:var(--y-mu)}
+.ysr .ysr-btn.p{width:100%;border-color:#6E5FCD;background:#6E5FCD;color:#fff}
+.ysr .ysr-btn.p:hover{background:#7A6BDC}
+.ysr .ysr-btn:disabled{opacity:.55;cursor:default}
+.ysr .ysr-undo{height:36px;padding:0 8px}
+.ysr .ysr-btn:focus-visible,.ysr .ysr-time:focus-visible{outline:2px solid var(--y-af);outline-offset:2px}
+.ysr .ysr-msg{min-height:21px;margin:10px 0 0;color:var(--y-mu);font-size:14px;line-height:1.5;text-align:center}
+@media(pointer:coarse){.ysr .ysr-time,.ysr .ysr-undo{min-height:44px}}
+@media(max-width:420px){.ysr .ysr-acts .ysr-btn{flex:1 1 auto}}
+@media(prefers-reduced-motion:reduce){.ysr .ysr-bar>span{transition:none}}
