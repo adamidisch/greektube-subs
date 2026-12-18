@@ -1,4 +1,4 @@
-import { get, list, put } from "@vercel/blob";
+import { get, put } from "@vercel/blob";
 import {approvedSubtitleTrack} from "./subtitle-track-store";
 import {readPublished, publishVerified, SubtitlesUnavailable} from "./published-subtitles";
 import {subtitleTrackForPayload} from "./subtitle-track";
@@ -96,14 +96,13 @@ function validCheckpoint(value: unknown, videoId: string, transcriptVersion: num
 }
 
 async function readJson(pathname: string) {
-  // Blob reads require the object URL in some deployments. Resolve by pathname
-  // when direct lookup is unavailable, while keeping the stored manifest stable.
-  let blob = await get(pathname, { access: "public",useCache:false }).catch(() => null);
-  if (!blob?.stream) {
-    const listed = await list({ prefix: pathname, limit: 2 });
-    const match = listed.blobs.find(item => item.pathname === pathname);
-    blob = match ? await get(match.url, { access: "public",useCache:false }).catch(() => null) : null;
-  }
+  // All legacy keys are exact, without random suffixes. A failed GET must
+  // never turn into a billable list operation on the viewer request path.
+  const store = process.env.BLOB_STORE_ID?.match(/^store_([a-zA-Z0-9]+)$/)?.[1];
+  const target = store
+    ? `https://${store.toLowerCase()}.public.blob.vercel-storage.com/${pathname}`
+    : pathname;
+  const blob = await get(target, { access: "public", useCache: false });
   if (!blob?.stream) return null;
   return await new Response(blob.stream).json() as unknown;
 }
