@@ -399,6 +399,7 @@ export default function GreekTubePlayer() {
   const [view,setView]=useState<"library"|"settings">("library");
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const [linkPending,setLinkPending]=useState(true);
+  const [linkUnavailable,setLinkUnavailable]=useState(false);
   const [captions,setCaptions]=useState<Captions|null>(null);
   const [previewTrack,setPreviewTrack]=useState<{id:string;events:SubtitleTrack["events"]}|null>(null);
   const previewEvents=previewTrack&&previewTrack.id===captions?.videoId?previewTrack.events:null;
@@ -925,7 +926,7 @@ export default function GreekTubePlayer() {
     patchVideo(video.id,{views:(video.views||0)+1,lastWatched:new Date().toISOString()});
     player.current?.pauseVideo();setPlayerReady(false);setPlayerLoadFailed(false);setIsPlaying(false);setPlayhead(0);setActive(-1);
     pendingPlayerStart.current=start??video.lastPosition;
-    setSelectedId(video.id); setView("library"); setSpeakerBioOpen(false); setError(""); setLoadingDescription(video.description||tr("Ετοιμάζουμε την ελληνική περιγραφή του βίντεο.")); setLoadingPoints(knownPoints); setTranscriptOpen(showTranscript); setProcessingTelemetry(null); lastTelemetryUpdatedAt.current=null;
+    setSelectedId(video.id); setLinkUnavailable(false); setView("library"); setSpeakerBioOpen(false); setError(""); setLoadingDescription(video.description||tr("Ετοιμάζουμε την ελληνική περιγραφή του βίντεο.")); setLoadingPoints(knownPoints); setTranscriptOpen(showTranscript); setProcessingTelemetry(null); lastTelemetryUpdatedAt.current=null;
     const proofQuery=proofVersionRef.current==="v81"?ALIGNMENT_V81_PROOF_QUERY_VALUE:ALIGNMENT_PROOF_QUERY_VALUE;
     history.replaceState(null,"",`/?video=${video.id}${proofMode?`&proof=${proofQuery}`:""}${start?`&t=${Math.floor(start)}`:""}`);
     if(proofMode){
@@ -1156,12 +1157,14 @@ export default function GreekTubePlayer() {
     if(!id||!/^[A-Za-z0-9_-]{11}$/.test(id)){setLinkPending(false);return;}
     if(!hydrated)return;
     const controller=new AbortController();
+    let resolved=false;
     const open=(video:Video,ready?:Captions)=>{
       if(controller.signal.aborted||new URLSearchParams(location.search).get("video")!==id)return;
       if(validSpeed!==null){
         pendingShareSpeed.current=validSpeed;
         setState(current=>({...current,settings:{...current.settings,speed:validSpeed}}));
       }
+      resolved=true;
       void openVideo(video,t,false,false,ready);
       setLinkPending(false);
     };
@@ -1177,7 +1180,7 @@ export default function GreekTubePlayer() {
         const video:Video={id,url:`https://www.youtube.com/watch?v=${id}`,title:ready.title,originalTitle:ready.originalTitle,channel:ready.channel,channelUrl:ready.channelUrl,originalVideoUrl:ready.originalVideoUrl,category:"Other",tags:[],notes:"",description:ready.keyPoints?.[0]||"",duration:ready.duration||0,addedAt:new Date().toISOString(),favorite:false,lastPosition:0,progress:0,metadataVersion:6,speakerName:ready.speaker?.name,speakerRole:ready.speaker?.role};
         setState(current=>({...current,videos:current.videos.some(item=>item.id===id)?current.videos:[video,...current.videos]}));
         open(video,ready);
-      }).catch(()=>undefined).finally(()=>{if(!controller.signal.aborted)setLinkPending(false);});
+      }).catch(()=>undefined).finally(()=>{if(!controller.signal.aborted){setLinkPending(false);setLinkUnavailable(!resolved);}});
     },0);
     return()=>{window.clearTimeout(timer);controller.abort()};
   },[hydrated]);
@@ -1384,6 +1387,8 @@ export default function GreekTubePlayer() {
   }
 
   if(linkPending&&!selected)return <main className="app-shell route-loading-shell" role="status" aria-busy="true"><img src="/gtslogo.svg" alt="" width={32} height={32}/><span className="route-loading-spinner" aria-hidden="true"/><span>{tr("Φόρτωση…","Loading…")}</span></main>;
+
+  if(linkUnavailable&&!selected)return <main className="app-shell route-loading-shell" role="alert"><img src="/gtslogo.svg" alt="" width={32} height={32}/><span>{tr("Το βίντεο δεν είναι διαθέσιμο.","This video is unavailable.")}</span><button className="secondary" onClick={()=>location.reload()}>{tr("Επανάληψη")}</button><button className="primary" onClick={()=>{setLinkUnavailable(false);goHome();}}>{tr("Βιβλιοθήκη")}</button></main>;
 
   if(selected){
     const moments=state.moments.filter(m=>m.videoId===selected.id);
@@ -1614,11 +1619,11 @@ export default function GreekTubePlayer() {
 
   const settingsFromLibrary=view==="settings";
   return <>
-  <main className={`app-shell ${settingsFromLibrary?"library-settings-open":""}`} aria-hidden={settingsFromLibrary?true:undefined}>
+  <main className={`app-shell ${settingsFromLibrary?"library-settings-open":""} ${!hydrated?"home-awaiting-state":""}`} aria-hidden={settingsFromLibrary?true:undefined}>
     <header className="app-header"><Brand home={goHome}/><nav className="desktop-nav"><button className={!settingsFromLibrary?"active":""} onClick={returnToLibrary}>{tr("Βιβλιοθήκη")}</button><button data-gts-settings-trigger="true" className={settingsFromLibrary?"active":""} onClick={openLibrarySettings}>{tr("Ρυθμίσεις")}</button></nav><div className="gts-header-actions"><div className="gts-theme-slot"/><div className="gts-profile-slot"/></div><button className={`mobile-menu-toggle ${mobileMenu?"active":""}`} aria-label={mobileMenu?tr("Κλείσιμο μενού"):tr("Άνοιγμα μενού")} aria-expanded={mobileMenu} onClick={()=>setMobileMenu(value=>!value)}><i/><i/><i/></button>{mobileMenu&&<div className="mobile-menu"><button className={!settingsFromLibrary?"active":""} onClick={goHome}>{tr("Βιβλιοθήκη")}</button><button data-gts-settings-trigger="true" className={settingsFromLibrary?"active":""} onClick={openLibrarySettings}>{tr("Ρυθμίσεις")}</button></div>}</header>
     <>
       <section className="home-intro"><span>{tr("ΒΙΝΤΕΟ ΒΙΒΛΙΟΘΗΚΗ")}</span><h1>{tr("Αυτόματοι ελληνικοί υπότιτλοι")}</h1></section>
-      {!libraryShown&&<section className="featured featured-loading" role="status" aria-label={tr("Φόρτωση προτεινόμενου βίντεο")} aria-busy="true"><div className="home-featured-loading-image"><span className="home-loading-mark" aria-hidden="true">▶</span><span className="home-loading-status">{tr("Φόρτωση βιβλιοθήκης…")}</span></div><div className="home-featured-loading-info" aria-hidden="true"><i className="home-loading-line short"/><i className="home-loading-line title"/><i className="home-loading-line medium"/><i className="home-loading-line wide"/><i className="home-loading-button"/></div></section>}
+      {(!libraryShown||!hydrated)&&<section className="featured featured-loading" role="status" aria-label={tr("Φόρτωση προτεινόμενου βίντεο")} aria-busy="true"><div className="home-featured-loading-image"><span className="home-loading-mark" aria-hidden="true">▶</span><span className="home-loading-status">{tr("Φόρτωση βιβλιοθήκης…")}</span></div><div className="home-featured-loading-info" aria-hidden="true"><i className="home-loading-line short"/><i className="home-loading-line title"/><i className="home-loading-line medium"/><i className="home-loading-line wide"/><i className="home-loading-button"/></div></section>}
       {hydrated&&libraryLoadFailed&&libraryVideos.length===0&&<section className="home-library-error" role="alert"><strong>{tr("Η βιβλιοθήκη δεν φορτώθηκε.")}</strong><button type="button" onClick={()=>location.reload()}>{tr("Επανάληψη φόρτωσης")}</button></section>}
       {hydrated&&featured&&<section className={`featured ${newVideoIds.has(featured.id)?"featured-new":""}`} aria-label="Προτεινόμενο βίντεο">
         <button className="featured-media" onClick={()=>void openVideo(featured,featuredResumeTime)} aria-label={`${tr("Άνοιγμα βίντεο")}: ${appTitle(featured)}`}>

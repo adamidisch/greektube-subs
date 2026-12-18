@@ -68,3 +68,11 @@ html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-share:not(#_){position
 @media(orientation:landscape) and (max-height:620px) and (hover:none) and (pointer:coarse){
   html body .viewer .video-frame.pseudo-fullscreen .subtitles.bottom:not(#_){bottom:max(4%,env(safe-area-inset-bottom))!important;max-width:calc(100% - 2 * max(16px,env(safe-area-inset-left)))!important}
 }
+
+/* Search is revealed only after the featured card and account history are resolved. */
+html body .app-shell.home-awaiting-state .library-tools{visibility:hidden!important}
+@media(max-width:720px){
+  html body .app-shell .featured.featured-loading:not(#_){display:grid!important;grid-template-columns:104px minmax(0,1fr)!important;gap:9px!important;align-items:start!important;min-height:120px!important;height:auto!important;padding:8px!important;border-radius:12px!important}
+  html body .app-shell .featured.featured-loading .home-featured-loading-image:not(#_){height:auto!important;min-height:0!important;aspect-ratio:16/9!important;border-radius:8px!important}
+  html body .app-shell .featured.featured-loading .home-featured-loading-info:not(#_){min-height:0!important;padding:0!important;gap:5px!important}
+}
