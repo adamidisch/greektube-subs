@@ -128,5 +128,32 @@ assert.equal((await migrated.read(V, N, false)).contentHash, oldHash);
 const s2 = await migrated.syncMirror(V, N);
 assert.equal(s2.neon, oldHash); assert.equal(s2.mirror, oldHash);
 
+// 8. Archived restore: only files under exactly this hash, proven byte for byte; a different published version is never replaced.
+const R = 'NDeaXZ5KpM4';
+const archived = { status: 'ready', videoId: R, transcriptVersion: N, cues: [{ start: 0, duration: 2, text: 'Καλημέρα' }, { start: 2, duration: 2, text: 'σε όλους' }] };
+const rGreek = JSON.stringify(archived), rEnglish = JSON.stringify(english);
+const rHash = sha256(`${sha256(rGreek)}:${sha256(rEnglish)}`), rPaths = mirrorPaths(R, N, rHash);
+const restorer = createPublishedStore({ sql, mirror, now: () => clock, pause: async () => {} });
+await assert.rejects(restorer.restoreFromMirror(R, N, 'not-a-hash'), /Invalid content hash/u);
+await assert.rejects(restorer.restoreFromMirror(R, N, rHash), /not found/u);
+files.set(rPaths.greek, rGreek); files.set(rPaths.english, rEnglish);
+assert.equal(await restorer.restoreFromMirror(R, N, rHash), rHash);
+later();
+assert.equal((await restorer.read(R, N, true)).contentHash, rHash);
+assert.equal(JSON.parse(files.get(mirrorPaths(R, N).pointer)).contentHash, rHash);
+assert.equal(await restorer.restoreFromMirror(R, N, rHash), rHash, 'restoring the same version again is a no-op repair');
+files.set(rPaths.english, JSON.stringify([{ start: 0, duration: 6, text: 'Tampered' }]));
+await assert.rejects(restorer.restoreFromMirror(R, N, rHash), /does not match its hash/u);
+files.set(rPaths.english, rEnglish);
+const other = JSON.stringify({ ...archived, cues: [{ start: 0, duration: 2, text: 'Άλλο κείμενο' }] });
+const otherHash = sha256(`${sha256(other)}:${sha256(rEnglish)}`), otherPaths = mirrorPaths(R, N, otherHash);
+files.set(otherPaths.greek, other); files.set(otherPaths.english, rEnglish);
+await assert.rejects(restorer.restoreFromMirror(R, N, otherHash), /already published/u);
+later();
+assert.equal((await restorer.read(R, N, false)).contentHash, rHash, 'the published version is untouched');
+const foreign = JSON.stringify({ ...archived, videoId: V }), foreignHash = sha256(`${sha256(foreign)}:${sha256(rEnglish)}`), foreignPaths = mirrorPaths('ZpfFabBsGlw', N, foreignHash);
+files.set(foreignPaths.greek, foreign); files.set(foreignPaths.english, rEnglish);
+await assert.rejects(restorer.restoreFromMirror('ZpfFabBsGlw', N, foreignHash), /do not match their video/u);
+
 await client.end();
 console.log(`published-store: ok (${mfail.writes} mirror writes)`);

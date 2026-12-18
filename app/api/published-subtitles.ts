@@ -33,3 +33,8 @@ export async function publishVerified(videoId: string, transcriptVersion: number
 export async function syncPublishedMirror(videoId: string, transcriptVersion: number) {
   return await published().syncMirror(videoId, transcriptVersion);
 }
+
+/** Publishes an archived version from the private mirror, proven against its exact content hash. */
+export async function restorePublishedFromMirror(videoId: string, transcriptVersion: number, contentHash: string) {
+  return await published().restoreFromMirror(videoId, transcriptVersion, contentHash);
+}

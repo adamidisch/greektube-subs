@@ -207,5 +207,28 @@ export function createPublishedStore(deps: { sql: Sql; mirror: Mirror | null; no
     return { neon: bodies.contentHash, mirror: mirrored?.contentHash ?? null };
   }
 
-  return { read, publish, syncMirror, readNeon, readMirror, ensureTable, forget };
+  /**
+   * Owner-approved restore of an archived version. Only the mirror files stored under exactly this hash are used:
+   * both texts are proven against it byte for byte, then the normal publication runs (Neon, mirror, pointer).
+   * Refuses to replace a different version that is already published.
+   */
+  async function restoreFromMirror(videoId: string, version: number, contentHash: string) {
+    if (!deps.mirror) throw Error("Mirror not configured");
+    if (!/^[0-9a-f]{64}$/u.test(contentHash)) throw Error("Invalid content hash");
+    const paths = mirrorPaths(videoId, version, contentHash);
+    const greekBody = await deps.mirror.get(paths.greek);
+    const englishBody = await deps.mirror.get(paths.english);
+    if (greekBody === null || englishBody === null) throw Error("Archived version not found");
+    if (sha256(`${sha256(greekBody)}:${sha256(englishBody)}`) !== contentHash) throw Error("Archived version does not match its hash");
+    const payload = checked(JSON.parse(greekBody), videoId, version);
+    const englishCues = JSON.parse(englishBody) as unknown;
+    if (!Array.isArray(englishCues)) throw Error("Archived English text is invalid");
+    if (publishedBodies(payload, englishCues).contentHash !== contentHash) throw Error("Archived version is not byte-stable");
+    forget(videoId, version);
+    const current = await readNeon(videoId, version, false);
+    if (current && current.contentHash !== contentHash) throw Error("A different version is already published");
+    return await publish(videoId, version, payload, englishCues, "restore");
+  }
+
+  return { read, publish, syncMirror, restoreFromMirror, readNeon, readMirror, ensureTable, forget };
 }
