@@ -3,7 +3,7 @@
 .route-loading-spinner{width:24px;height:24px;border:2px solid var(--line);border-top-color:var(--accent2);border-radius:50%;animation:gt-route-spin .7s linear infinite}
 @keyframes gt-route-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.route-loading-spinner{animation:none}}
-html body .app-header .gts-header-actions .user-profile-trigger .user-avatar:not(#_){border:0!important;box-shadow:none!important;background:transparent!important;outline:0!important;padding:0!important;border-radius:0!important;width:100%!important;height:100%!important;display:grid!important;place-items:center!important}
+html body .app-header .gts-header-actions .user-profile-trigger .user-avatar:not(#_){border:0!important;box-shadow:none!important;background:transparent!important;outline:0!important;padding:0!important;border-radius:0!important;width:24px!important;height:24px!important;flex:0 0 24px!important;display:grid!important;place-items:center!important}
 html body .app-header .gts-header-actions .user-profile-trigger .user-avatar svg:not(#_){width:17px!important;height:17px!important}
 html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-wrap:not(#_){display:flex!important;align-items:center;gap:6px}
 html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-share:not(#_){position:relative;display:grid;place-items:center;flex:none;width:36px;height:36px;border:1px solid var(--gtp-line,var(--line));border-radius:10px;background:var(--gtp-card,var(--raised));color:var(--gtp-soft,var(--text))}
