@@ -69,6 +69,7 @@ import "./ui-loading-v7-36-0.css";
 import "./player-controls-below-7-40-6.css";
 import "./cue-edit-premium-7-40-8.css";
 import "./transcript-rows-7-42-0.css";
+import "./mobile-viewer-v7-46-0.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
