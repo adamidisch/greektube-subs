@@ -917,7 +917,7 @@ export default function GreekTubePlayer() {
     patchVideo(video.id,{views:(video.views||0)+1,lastWatched:new Date().toISOString()});
     playerGeneration.current++;playWhenReady.current=false;
     if(playerReadyTimer.current)clearTimeout(playerReadyTimer.current);
-    player.current?.destroy();player.current=null;
+    disposePlayer();
     setPlayerReady(false);setPlayerLoadFailed(false);setIsPlaying(false);setPlayhead(0);setActive(-1);
     pendingPlayerStart.current=start??video.lastPosition;
     setSelectedId(video.id); setLinkUnavailable(false); setView("library"); setSpeakerBioOpen(false); setError(""); setLoadingDescription(video.description||tr("Ετοιμάζουμε την ελληνική περιγραφή του βίντεο.")); setLoadingPoints(knownPoints); setTranscriptOpen(showTranscript); setProcessingTelemetry(null); lastTelemetryUpdatedAt.current=null;
@@ -1132,6 +1132,7 @@ export default function GreekTubePlayer() {
     const raf=window.requestAnimationFrame(()=>initPlayer(selectedId,pendingPlayerStart.current));
     return()=>window.cancelAnimationFrame(raf);
   },[captions?.videoId,selectedId,checkingReady,loading]);
+  function disposePlayer(){player.current?.destroy();player.current=null;}
   function currentPlayer(){
     const target=player.current;
     return target&&typeof target.getCurrentTime==="function"&&typeof target.getDuration==="function"?target:null;
