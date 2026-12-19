@@ -51,7 +51,7 @@ html body .viewer.viewer.viewer.viewer.viewer .video-frame .subtitles[data-empty
     grid-area:2/1!important;position:relative!important;inset:auto!important;margin:0!important;width:100%!important;max-width:none!important;height:auto!important;
     min-height:calc(2.4em + 12px)!important;box-sizing:border-box!important;transform:none!important;display:flex!important;flex-direction:column!important;align-items:center;justify-content:center;
     padding:6px 9px!important;line-height:1.2!important;background:transparent!important;color:#f5f5f8!important;border:0!important;border-radius:0!important;
-    font-size:clamp(15px,var(--subtitle-size),5.2vw)!important;font-weight:600!important;white-space:pre-line!important;text-align:center!important;overflow-wrap:anywhere!important;text-shadow:none!important;
+    font-size:clamp(15px,var(--subtitle-size),4.7vw)!important;font-weight:600!important;white-space:normal!important;text-wrap:balance!important;text-align:center!important;overflow-wrap:anywhere!important;text-shadow:none!important;
   }
   html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame[data-caption-band="dual"]:not(.pseudo-fullscreen):not(:fullscreen):not(#_) .subtitles.bottom{min-height:calc(4.5em + 12px)!important;gap:3px!important}
   html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame[data-caption-band] .subtitles.bottom small{font-size:.82em!important;line-height:1.2!important;color:#c9cbd4!important}
@@ -194,8 +194,9 @@ html body .viewer.viewer.viewer.viewer.viewer .next-videos .section-title small:
   html body .viewer.viewer.viewer.viewer.viewer .watch-layout .sticky-player:not(#_){gap:4px!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-tool span:not(#_),html body .viewer.viewer.viewer.viewer.viewer .gtp-speed-label:not(#_){font-size:13px!important;line-height:1.1!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-moment:not(#_){font-size:13px!important;color:var(--gtp-soft)!important;background:var(--gtp-card)!important;border-color:var(--gtp-line-2)!important}
-  html body .viewer.viewer.viewer.viewer.viewer .gtp-volume:not(#_){display:block!important;order:5!important;width:100%!important}
-  html body .viewer.viewer.viewer.viewer.viewer .gtp-tools:not(#_){grid-template-columns:repeat(4,minmax(0,1fr)) 44px!important;gap:5px!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-row:not(#_){position:relative!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-volume:not(#_){display:block!important;position:absolute!important;right:0!important;top:0!important;width:44px!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-tools:not(#_){grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:5px!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-volume-popup:not(#_){left:auto!important;right:0!important;z-index:60!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-wrap:not(#_){display:flex!important;gap:6px!important}
   html body .viewer.viewer.viewer.viewer.viewer .moments:not(#_),html body .viewer.viewer.viewer.viewer.viewer .next-videos:not(#_){margin-top:20px!important}
@@ -217,6 +218,5 @@ html body .viewer.viewer.viewer.viewer.viewer .next-videos .section-title small:
   html body .viewer.viewer.viewer.viewer.viewer .watch-layout .player-original-title:not(#_){font-size:13px!important}
 }
 @media(max-width:359px){
-  html body .viewer.viewer.viewer.viewer.viewer .gtp-tool span:not(#_),html body .viewer.viewer.viewer.viewer.viewer .gtp-speed-label:not(#_){font-size:12px!important}
   html body .viewer.viewer.viewer.viewer.viewer .moments .moment-actions:not(#_){grid-column:1/-1!important;justify-content:flex-end!important}
 }
