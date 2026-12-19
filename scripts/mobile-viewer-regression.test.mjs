@@ -74,3 +74,13 @@ desktop.matchMedia=query=>query.includes("orientation")?{matches:true,addEventLi
 const desktopChanges=[];subscribePlayerOrientation(desktop,value=>desktopChanges.push(value))();
 assert.deepEqual(desktopChanges,[false]);
 console.log("Orientation transitions, duplicate resize events, desktop exclusion and cleanup passed");
+
+assert.match(jsx,/host\.replaceChildren\(mount\)/,"React host stays mounted while YouTube replaces its own child");
+assert.match(jsx,/new window\.YT\.Player\(mount,/);
+assert.match(jsx,/\{isPlaying&&<button className="video-tap-toggle"/,"paused YouTube must receive native play clicks");
+assert.match(jsx,/const showPlayerCover=!playerReady\|\|playerLoadFailed/);
+assert.match(jsx,/onAutoplayBlocked:/);
+assert.match(jsx,/if\(linkPending\|\|!hydrated\)return/,"startup waits for the resolved route");
+assert.match(css,/\.route-startup\{position:fixed;inset:0/,"fallback covers the footer");
+assert.match(jsx,/className="app-header watch-header"/);
+console.log("Startup and native player fallback regression checks passed");
