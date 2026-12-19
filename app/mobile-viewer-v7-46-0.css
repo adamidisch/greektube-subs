@@ -227,3 +227,26 @@ html body .viewer.viewer.viewer.viewer.viewer .next-videos .section-title small:
   html body .viewer.viewer.viewer.viewer.viewer .sticky-player .gtp-controls .gtp-seek:not(#_):not(#__),
   html body .viewer.viewer.viewer.viewer.viewer .sticky-player:has(.video-frame.player-ui-hidden) .gtp-controls .gtp-seek:not(#_):not(#__){position:relative!important;inset:auto!important;padding:0!important;background:transparent!important;opacity:1!important;visibility:visible!important;pointer-events:auto!important}
 }
+
+/* 7.46.4 — player chrome only; preserve the picture and caption track. */
+.gtp-share-label{display:none}
+@media(max-width:720px){
+  html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame:not(.pseudo-fullscreen):not(:fullscreen):not(#_):not(#__){border-radius:4px!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-controls:not(#_){margin-top:0!important;gap:4px!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-row:not(#_){gap:4px!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-transport:not(#_){gap:10px!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-skip:not(#_){background:transparent!important;box-shadow:none!important;border-color:transparent!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-volume-toggle:not(#_){background:transparent!important;box-shadow:none!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-wrap:not(#_){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;width:100%!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-wrap :is(.gtp-moment,.gtp-moment-share):not(#_){display:flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;width:100%!important;min-width:0!important;height:44px!important;min-height:44px!important;padding:0 6px!important;font-size:12px!important;font-weight:500!important;border-radius:8px!important;color:var(--gtp-soft)!important;background:var(--gtp-card)!important;border:1px solid var(--gtp-line-2)!important;box-shadow:none!important;white-space:nowrap!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-wrap :is(.gtp-moment-text,.gtp-share-label):not(#_){display:inline!important;font-size:12px!important;white-space:nowrap!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-wrap svg:not(#_){width:16px!important;height:16px!important;flex:none!important}
+}
+html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame.pseudo-fullscreen:not(#_):not(#__){
+  position:fixed!important;inset:0!important;z-index:1000!important;width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;min-height:0!important;aspect-ratio:auto!important;margin:0!important;padding:0!important;display:flex!important;border:0!important;border-radius:0!important;background:#000!important;overflow:hidden!important;
+}
+html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame.pseudo-fullscreen:not(#_):not(#__)>:is(div:first-child,iframe,.player-cover,.video-tap-toggle){position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-height:none!important;aspect-ratio:auto!important;border-radius:0!important}
+html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame.pseudo-fullscreen .caption-media-spacer{display:none!important}
+html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame.pseudo-fullscreen .subtitles.bottom:not(#_){bottom:max(4%,calc(env(safe-area-inset-bottom) + 8px))!important;max-width:88%!important}
+html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame.pseudo-fullscreen.player-ui-visible .subtitles.bottom:not(#_){bottom:max(68px,calc(env(safe-area-inset-bottom) + 58px))!important}
+html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame.pseudo-fullscreen .custom-fullscreen:not(#_){top:max(8px,env(safe-area-inset-top))!important;right:max(10px,env(safe-area-inset-right))!important;bottom:auto!important;left:auto!important;transform:none!important;width:44px!important;height:44px!important}
