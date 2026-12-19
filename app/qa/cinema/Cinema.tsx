@@ -37,21 +37,24 @@ export function Cinema({id,cues,demo,frame,light}:{id:string;cues:TimedCue[];dem
  const [day,setDay]=useState(light),[wide,setWide]=useState(false),[full,setFull]=useState(false);
  const [now,setNow]=useState(0),[duration,setDuration]=useState(523),[rate,setRate]=useState(1);
  const [started,setStarted]=useState(false),[playing,setPlaying]=useState(false),[loading,setLoading]=useState(false);
+ const [stalled,setStalled]=useState(false);
  const [message,setMessage]=useState(""),[failed,setFailed]=useState(false),[muted,setMuted]=useState(false);
  const [cc,setCc]=useState(true),[reading,setReading]=useState(false),[quiet,setQuiet]=useState(false);
  const [marks,setMarks]=useState<number[]>([]),[note,setNote]=useState("");
  const host=useRef<HTMLDivElement>(null),player=useRef<Media|null>(null),startTime=useRef(0);
  const waitTimer=useRef<number>(0),idle=useRef<number>(0),playingRef=useRef(false);
+ const ccPref=useRef(cc);
+ useEffect(()=>{ccPref.current=cc;if(cc&&player.current?.getOptions?.().includes("captions"))player.current.unloadModule("captions")},[cc]);
  const region=useRef<HTMLDivElement>(null);
  const immersive=wide||full;
  const idx=subtitleEventAt(cues,now);
  const caption=cues[idx]?.text??"";
  const url="https://greektubesubs.com/?video="+id+"&t="+Math.floor(now);
- const visible=!(quiet&&playing&&!reading);
+ const visible=!(quiet&&playing&&!reading&&!loading&&!stalled&&!message);
  const previewLink="/qa/cinema?frame="+Number(frame)+"&demo="+Number(!demo)+"&light="+Number(day);
  function reveal(){
    setQuiet(false);window.clearTimeout(idle.current);
-   if(playingRef.current)idle.current=window.setTimeout(()=>setQuiet(true),3600);
+   if(playingRef.current)idle.current=window.setTimeout(()=>{if(!document.activeElement?.matches("input[type=range]:focus-visible"))setQuiet(true)},3600);
  }
  useEffect(()=>{
    function changed(value:boolean){setWide(value);setFull(false);reveal()}
@@ -79,7 +82,7 @@ export function Cinema({id,cues,demo,frame,light}:{id:string;cues:TimedCue[];dem
  function watchStart(){
    window.clearTimeout(waitTimer.current);
    waitTimer.current=window.setTimeout(()=>{
-     setLoading(false);setMessage("Αν το βίντεο δεν ξεκινήσει, πάτησε το Play του YouTube.");
+     setLoading(false);setStalled(true);setMessage("Το βίντεο αργεί να φορτώσει.");
    },8000);
  }
  useEffect(()=>{
@@ -87,7 +90,8 @@ export function Cinema({id,cues,demo,frame,light}:{id:string;cues:TimedCue[];dem
    let disposed=false,created=false;
    const mount=host.current;
    if(!mount)return;
-   const error=()=>{if(disposed)return;window.clearTimeout(waitTimer.current);setPlaying(false);setLoading(false);setFailed(true);setMessage("Δεν ξεκίνησε το YouTube. Δοκίμασε ξανά.")};
+   const syncCC=({target}:{target:Media})=>{if(!disposed&&ccPref.current&&target.getOptions?.().includes("captions"))target.unloadModule("captions")};
+   const error=()=>{if(disposed)return;window.clearTimeout(waitTimer.current);setPlaying(false);setLoading(false);setFailed(true);setStalled(true);setMessage("Το YouTube δεν μπόρεσε να ξεκινήσει.")};
    const init=()=>{
      if(disposed||created||!window.YT?.Player)return;
      created=true;
@@ -95,9 +99,11 @@ export function Cinema({id,cues,demo,frame,light}:{id:string;cues:TimedCue[];dem
      const p=new window.YT.Player(child,{videoId:id,width:"100%",height:"100%",playerVars:{
        autoplay:1,playsinline:1,controls:0,fs:0,rel:0,origin:window.location.origin,hl:"el",start:Math.floor(startTime.current)
      },events:{
+       onApiChange:syncCC,
        onReady:({target}:{target:Media})=>{
          if(disposed)return;
          setLoading(false);
+         syncCC({target});
          if(target.getDuration()>0)setDuration(target.getDuration());
          target.setPlaybackRate(rate);
          if(muted)target.mute();
@@ -106,9 +112,9 @@ export function Cinema({id,cues,demo,frame,light}:{id:string;cues:TimedCue[];dem
        },
        onStateChange:({data,target}:{data:number;target:Media})=>{
          if(disposed)return;
-         if(data===3){setLoading(true);watchStart();return}
+         if(data===3){setPlaying(false);setStalled(false);setLoading(true);setMessage("");watchStart();return}
          if(data===1||data===2||data===0){
-           window.clearTimeout(waitTimer.current);setLoading(false);setPlaying(data===1);setMessage("");
+           window.clearTimeout(waitTimer.current);setLoading(false);setStalled(false);setPlaying(data===1);setMessage("");
            setNow(target.getCurrentTime());setRate(target.getPlaybackRate()||1);setMuted(target.isMuted());
          }
        },
@@ -148,7 +154,7 @@ export function Cinema({id,cues,demo,frame,light}:{id:string;cues:TimedCue[];dem
    startTime.current=value;setNow(value);player.current?.seekTo?.(value,true);reveal();
  }
  function toggle(){
-   reveal();setMessage("");
+   reveal();setStalled(false);setMessage("");
    if(demo){if(now>=duration)go(0);setStarted(true);setPlaying(!playing);return}
    if(failed){setStarted(false);setFailed(false);return}
    if(!started){startTime.current=now;setLoading(true);setStarted(true);watchStart();return}
@@ -168,7 +174,7 @@ export function Cinema({id,cues,demo,frame,light}:{id:string;cues:TimedCue[];dem
  function toggleView(){if(immersive){setFull(false);setWide(false)}else{setReading(false);setFull(true)}reveal()}
  const playLabel=failed?"Επιστροφή στο εξώφυλλο":playing?"Παύση":"Αναπαραγωγή";
  const poster=<img alt="" src={"https://i.ytimg.com/vi/"+id+"/maxresdefault.jpg"} onError={e=>{if(!e.currentTarget.src.endsWith("hqdefault.jpg"))e.currentTarget.src="https://i.ytimg.com/vi/"+id+"/hqdefault.jpg"}}/>;
- return <div className="gtc" data-day={day} data-expanded={immersive} data-quiet={!visible} data-demo={demo}>
+ return <div className="gtc" data-day={day} data-expanded={immersive} data-quiet={!visible} data-demo={demo} data-started={started}>
  <header>
    <a href="https://greektubesubs.com/" target="_top" aria-label="Βιβλιοθήκη"><Icon name="back"/></a>
    <div><img src="/gtslogo.svg" alt="" width="31" height="31"/>GreekTube <span>Subs</span></div>
@@ -183,12 +189,12 @@ export function Cinema({id,cues,demo,frame,light}:{id:string;cues:TimedCue[];dem
      {demo&&<small className="gtc-sample">Δοκιμή υποτίτλων · στατική εικόνα</small>}
      {!visible&&<button className="gtc-peek" onClick={reveal} aria-label="Εμφάνιση χειριστηρίων"><Icon name="sliders"/>Χειριστήρια</button>}
      {visible&&<div className="gtc-deck" onClick={reveal}>
-       {(loading||message)&&<div className="gtc-status" role="status">{message||(loading?"Σύνδεση με το YouTube…":"")}</div>}
+       {(loading||message)&&<div className="gtc-status" role="status">{message||(loading?"Σύνδεση με το YouTube…":"")}{stalled&&<button onClick={()=>{window.clearTimeout(waitTimer.current);setPlaying(false);setLoading(false);setFailed(false);setStalled(false);setStarted(false);setMessage("");if(!window.YT?.Player)document.querySelector('script[src="https://www.youtube.com/iframe_api"]')?.remove()}}>Επαναφορά</button>}</div>}
        <div className="gtc-time"><time>{time(now)}</time><input type="range" min="0" max={duration} step="0.1" value={now} onChange={e=>go(Number(e.target.value))} aria-label="Μετακίνηση στο βίντεο" aria-valuetext={time(now)} style={{"--done":now/duration*100+"%"} as CSSProperties}/><time>{time(duration)}</time></div>
-       <div className="gtc-row">
+       <div className="gtc-row" data-started={started}>
         <button aria-label={"Ταχύτητα "+rate+"×"} onClick={changeRate}>{rate}×</button>
         <button aria-label="Πίσω 10 δευτερόλεπτα" onClick={()=>go(now-10)}><Skip/></button>
-        <button aria-label={playLabel} className="gtc-play" onClick={toggle} disabled={loading&&!playing}><Icon name={playing?"pause":"play"}/></button>
+        {started&&<button aria-label={playLabel} className="gtc-play" onClick={toggle} disabled={loading&&!playing}><Icon name={playing?"pause":"play"}/></button>}
         <button aria-label="Μπροστά 10 δευτερόλεπτα" onClick={()=>go(now+10)}><Skip forward/></button>
         <button aria-label={immersive?"Έξοδος από πλήρη οθόνη":"Πλήρης οθόνη"} onClick={toggleView}><Icon name={immersive?"exit":"expand"}/></button>
        </div>
