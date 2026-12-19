@@ -65,24 +65,83 @@ html body .viewer.viewer.viewer.viewer.viewer .gts33-speaker-meta>button:not(#_)
   line-height:1.25!important;
 }
 
-html body .viewer.viewer.viewer.viewer.viewer .gts31-owner-actions>button::before {
+html body .viewer.viewer.viewer.viewer.viewer .gts31-owner-actions>button:not(#_) {
+  box-sizing:border-box!important;
+  width:44px!important;
+  min-width:44px!important;
+  height:44px!important;
+  min-height:44px!important;
+  padding:0!important;
+  position:relative!important;
+  display:grid!important;
+  place-items:center!important;
+  color:var(--gtp-soft)!important;
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+}
+
+html body .viewer.viewer.viewer.viewer.viewer .gts31-owner-actions>button:not(#_)::before {
+  content:""!important;
+  pointer-events:none!important;
+  position:absolute!important;
   inset:6px!important;
+  border:1px solid var(--gtp-line-2)!important;
+  background:var(--gtp-card-2)!important;
   border-radius:9px!important;
 }
 
-html body .viewer.viewer.viewer.viewer.viewer .gts31-owner-actions>button>svg {
+html body .viewer.viewer.viewer.viewer.viewer .gts31-owner-actions>button:not(#_)>svg {
+  position:relative!important;
+  z-index:1!important;
   width:13px!important;
   height:13px!important;
 }
 
+html body .viewer.viewer.viewer.viewer.viewer .gts31-owner-actions>button:not(#_):focus-visible {
+  outline:2px solid var(--gtp-accent)!important;
+  outline-offset:-2px!important;
+}
+
+html body main.viewer.viewer.viewer.viewer.viewer>.watch-header .gts-header-actions :is(.theme-quick-toggle,.icon-button):not(#_):not(#__ ) {
+  box-sizing:border-box!important;
+  width:44px!important;
+  min-width:44px!important;
+  height:44px!important;
+  min-height:44px!important;
+  padding:0!important;
+  position:relative!important;
+  display:grid!important;
+  place-items:center!important;
+  color:var(--watch-icon)!important;
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+  flex:0 0 44px!important;
+}
+
 html body main.viewer.viewer.viewer.viewer.viewer>.watch-header .gts-header-actions :is(.theme-quick-toggle,.icon-button):not(#_):not(#__ )::before {
+  content:""!important;
+  pointer-events:none!important;
+  position:absolute!important;
   inset:6px!important;
+  border:1px solid var(--watch-border)!important;
+  background:var(--watch-control)!important;
   border-radius:9px!important;
+  z-index:0!important;
 }
 
 html body main.viewer.viewer.viewer.viewer.viewer>.watch-header .gts-header-actions :is(.theme-quick-toggle,.icon-button):not(#_):not(#__ ) svg {
+  position:relative!important;
+  z-index:1!important;
   width:17px!important;
   height:17px!important;
+}
+
+html body main.viewer.viewer.viewer.viewer.viewer>.watch-header .gts-header-actions :is(.theme-quick-toggle,.icon-button):not(#_):not(#__ ):focus-visible {
+  outline:2px solid var(--watch-accent)!important;
+  outline-offset:-2px!important;
+  border-radius:11px!important;
 }
 
 html body .app-header .brand-version:not(#_) {
