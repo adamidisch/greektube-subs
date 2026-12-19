@@ -15,6 +15,7 @@ import { editorialVideoTitle } from "./editorial-video-titles";
 import { canonicalSpeakerForVideo, type CanonicalSpeakerProfile } from "./speaker-catalog";
 import {activeSkipTarget,normalizeSkipRanges,SKIP_RANGES_UPDATED_EVENT,VIDEO_EDITOR_SAVED_EVENT,type SkipRange} from "./skip-ranges";
 import {subtitleLines} from "./subtitle-display";
+import {isMobilePlayer,subscribePlayerOrientation} from "./player-orientation";
 import {auditSubtitleEvents,displaySubtitleTrack,legacySubtitleTrack,subtitleEventAt,type SubtitleTrack} from "./subtitle-track";
 import SubtitleTranscript from "./SubtitleTranscript";
 import {APP_LANGUAGE_EVENT,APP_LANGUAGE_KEY,getAppLanguage,setAppLanguage,tr,useAppLanguage,type AppLanguage} from "./app-language";
@@ -450,14 +451,11 @@ export default function GreekTubePlayer() {
   useEffect(()=>{if(!shareCopied)return;const t=window.setTimeout(()=>setShareCopied(false),2200);return()=>window.clearTimeout(t);},[shareCopied]);
   const [isFullscreen,setIsFullscreen]=useState(false);
   const [isPseudoFullscreen,setIsPseudoFullscreen]=useState(false);
+  const orientationActive=Boolean(selectedId&&captions&&view==="library"&&!loading&&!checkingReady);
   useEffect(()=>{
-    if(!selectedId||!captions||view!=="library")return;
-    const landscape=window.matchMedia("(orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 620px)");
-    const sync=()=>setIsPseudoFullscreen(landscape.matches);
-    if(landscape.matches)sync();
-    landscape.addEventListener("change",sync);
-    return()=>landscape.removeEventListener("change",sync);
-  },[selectedId,captions,view]);
+    if(!orientationActive){setIsPseudoFullscreen(false);return;}
+    return subscribePlayerOrientation(window,setIsPseudoFullscreen);
+  },[orientationActive,selectedId]);
   const [isPlaying,setIsPlaying]=useState(false);
   const [playerReady,setPlayerReady]=useState(false);
   const [playerLoadFailed,setPlayerLoadFailed]=useState(false);
@@ -1324,8 +1322,7 @@ export default function GreekTubePlayer() {
       else await fullscreenDocument.webkitExitFullscreen?.();
       return;
     }
-    const isAppleMobile=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-    if(isAppleMobile){window.scrollTo(0,0);setIsPseudoFullscreen(true);return;}
+    if(isMobilePlayer(window)){setIsPseudoFullscreen(true);return;}
     const target=fullscreenHost.current as (HTMLDivElement&{webkitRequestFullscreen?:()=>Promise<void>|void})|null;
     try{
       if(target?.requestFullscreen)await target.requestFullscreen();
@@ -1540,9 +1537,8 @@ export default function GreekTubePlayer() {
               <div className={`video-frame ${isPseudoFullscreen?"pseudo-fullscreen":""} ${controlsVisible||!isPlaying?"player-ui-visible":"player-ui-hidden"}`} data-caption-band={state.settings.subtitles&&state.settings.subtitlePosition==="bottom"?(state.settings.subtitleMode==="dual"?"dual":"single"):undefined} ref={fullscreenHost} onPointerMove={()=>revealPlayerUi()} onPointerDown={()=>revealPlayerUi()} onMouseLeave={()=>{if(isPlaying&&controlsTimer.current)controlsTimer.current=setTimeout(()=>setControlsVisible(false),900);}}>
                 <div ref={playerHost}/>
                 <div className="caption-media-spacer" aria-hidden="true"/>
-                <button className={`player-cover ${playerReady?"":"is-loading"} ${showPlayerCover?"is-visible":"is-hidden"}`} tabIndex={showPlayerCover?0:-1} aria-hidden={!showPlayerCover} aria-label={playerReady?tr("Αναπαραγωγή βίντεο"):playerLoadFailed?tr("Επανάληψη φόρτωσης βίντεο"):tr("Φόρτωση βίντεο")} onClick={event=>playerLoadFailed?initPlayer(selected.id,playhead||selected.lastPosition):handleVideoTap(event)}><img src={`https://i.ytimg.com/vi/${selected.id}/maxresdefault.jpg`} onError={e=>{e.currentTarget.src=`https://i.ytimg.com/vi/${selected.id}/hqdefault.jpg`}} alt=""/>{playerReady?<span className="cover-play"><PlayIcon/></span>:<span className="cover-loading" aria-hidden="true"><i/><small>{playerLoadFailed?tr("ΠΑΤΗΣΤΕ ΓΙΑ ΕΠΑΝΑΛΗΨΗ"):tr("ΦΟΡΤΩΣΗ ΒΙΝΤΕΟ")}</small></span>}<span className="cover-caption"><small>{displaySpeakerLabel}</small><strong>{appTitle(selected)}</strong></span></button>
-                {/* The title is shown only once in the details card below the player. */}
-                <div className="player-cover-badges" aria-hidden="true"><span>{upperGreekLabel(CATEGORY_LABELS[selected.category])}</span>{selected.duration>0&&<time>{clock(selected.duration)}</time>}</div>
+                <button className={`player-cover ${playerReady?"":"is-loading"} ${showPlayerCover?"is-visible":"is-hidden"}`} tabIndex={showPlayerCover?0:-1} aria-hidden={!showPlayerCover} aria-label={playerReady?tr("Αναπαραγωγή βίντεο"):playerLoadFailed?tr("Επανάληψη φόρτωσης βίντεο"):tr("Φόρτωση βίντεο")} onClick={event=>playerLoadFailed?initPlayer(selected.id,playhead||selected.lastPosition):handleVideoTap(event)}><img src={`https://i.ytimg.com/vi/${selected.id}/maxresdefault.jpg`} onError={e=>{e.currentTarget.src=`https://i.ytimg.com/vi/${selected.id}/hqdefault.jpg`}} alt=""/>{playerReady?<span className="cover-play"><PlayIcon/></span>:<span className="cover-loading" aria-hidden="true"><i/><small>{playerLoadFailed?tr("ΠΑΤΗΣΤΕ ΓΙΑ ΕΠΑΝΑΛΗΨΗ"):tr("ΦΟΡΤΩΣΗ ΒΙΝΤΕΟ")}</small></span>}</button>
+                {/* The category, title and duration are available outside the video. */}
                 {(isFullscreen||isPseudoFullscreen)&&<div className={`player-seek-ui ${controlsVisible||!isPlaying?"visible":"hidden"}`} onPointerDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}>
                   <span className="player-time-label">{clock(Math.max(0,scrubValue??playhead-state.settings.delay))} / {clock(Math.max(0,seekDuration))}</span>
                   {seekPreview!==null&&seekDuration>0&&<output className="seek-preview" style={{"--seek-preview-position":`${Math.min(100,Math.max(0,(seekPreview/seekDuration)*100))}%`} as CSSProperties}>{clock(seekPreview)}</output>}
@@ -1552,8 +1548,8 @@ export default function GreekTubePlayer() {
                 <button className="video-tap-toggle" aria-label={isPlaying?tr("Παύση βίντεο"):tr("Αναπαραγωγή βίντεο")} onClick={handleVideoTap}/>
                 {(isFullscreen||isPseudoFullscreen)&&showFsExit&&<button className="custom-fullscreen" title={tr("Έξοδος από πλήρη οθόνη")} aria-label="Έξοδος από πλήρη οθόνη" onClick={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.blur();void toggleFullscreen();}}><FullscreenExitIcon/></button>}
               </div>
-              <div className="gtp-controls">
-                {seekCard}
+              <div className="gtp-controls" inert={isFullscreen||isPseudoFullscreen}>
+                {!(isFullscreen||isPseudoFullscreen)&&seekCard}
                 <div className="gtp-row">
                   <div className="gtp-transport" role="group" aria-label="Έλεγχος αναπαραγωγής">
                     <button className="gtp-skip" aria-label="Πίσω 10 δευτερόλεπτα" onClick={()=>skip(-10)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 108-8H8"/><path d="M10 1L7 4l3 3"/><text x="12" y="15.5" fontSize="7" fontWeight="700" fill="currentColor" stroke="none" textAnchor="middle">10</text></svg></button>
@@ -1561,8 +1557,8 @@ export default function GreekTubePlayer() {
                     <button className="gtp-skip" aria-label="Μπροστά 10 δευτερόλεπτα" onClick={()=>skip(10)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 11-8-8h4"/><path d="M14 1l3 3-3 3"/><text x="12" y="15.5" fontSize="7" fontWeight="700" fill="currentColor" stroke="none" textAnchor="middle">10</text></svg></button>
                   </div>
                   <div className="gtp-moment-wrap">
-                    <button className="gtp-moment" aria-label={tr("Αποθήκευση στιγμής")+" (M)"} onClick={()=>beginMoment()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span className="gtp-moment-text">{tr("Αποθήκευση στιγμής")}{moments.length>0&&<b> · {moments.length}</b>}</span></button>
-                    <button type="button" className="gtp-share gtp-moment-share" aria-label={shareCopied?tr("Ο σύνδεσμος αντιγράφηκε"):tr("Κοινοποίηση στιγμής","Share current moment")} onClick={()=>void shareVideo()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 12v7a1 1 0 001 1h6a1 1 0 001-1v-7"/><path d="M12 3v11M8.5 6.5L12 3l3.5 3.5"/></svg>{shareCopied&&<span className="gtp-copied" role="status">{tr("Ο σύνδεσμος αντιγράφηκε")}</span>}</button>
+                    <button className="gtp-moment" aria-label={tr("Αποθήκευση στιγμής")+" (M)"} onClick={()=>beginMoment()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span className="gtp-moment-text">{tr("Αποθήκευση","Save moment")}{moments.length>0&&<b> · {moments.length}</b>}</span></button>
+                    <button type="button" className="gtp-share gtp-moment-share" aria-label={shareCopied?tr("Ο σύνδεσμος αντιγράφηκε"):tr("Κοινοποίηση στιγμής","Share current moment")} onClick={()=>void shareVideo()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 12v7a1 1 0 001 1h6a1 1 0 001-1v-7"/><path d="M12 3v11M8.5 6.5L12 3l3.5 3.5"/></svg><span className="gtp-share-label">{tr("Κοινοποίηση","Share")}</span>{shareCopied&&<span className="gtp-copied" role="status">{tr("Ο σύνδεσμος αντιγράφηκε")}</span>}</button>
                     {momentToast&&<div className="gtp-toast" role="status"><span className="gtp-toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v18l-6-4-6 4z"/></svg></span><span className="gtp-toast-copy"><strong>{tr("Αποθηκεύτηκε","Saved")}</strong><time>{clock(momentToast.time)}{seekChapter?` · ${seekChapter.title}`:""}</time></span><button type="button" onClick={()=>{setMomentModal({time:momentToast.time,excerpt:state.moments.find(x=>x.id===momentToast.id)?.excerpt||"",id:momentToast.id});setMomentToast(null);}}>{tr("Σημείωση")}</button></div>}
                   </div>
                   <div className="gtp-tools">
