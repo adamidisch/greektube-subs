@@ -63,15 +63,15 @@ html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-share:not(#_){position
   /* Keep the native 16:9 image untouched and reserve caption space underneath.
      Only bottom-position captions use this band; top/center preferences remain unchanged. */
   html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame[data-caption-band]:not(.pseudo-fullscreen):not(:fullscreen):not(#_){
-    --gt-caption-band:76px;
+    --gt-caption-band:96px;
     box-sizing:content-box!important;border:0!important;aspect-ratio:16/9!important;height:auto!important;padding-bottom:var(--gt-caption-band)!important;max-height:none!important;background:#000!important;
   }
-  html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame[data-caption-band="dual"]:not(.pseudo-fullscreen):not(:fullscreen):not(#_){--gt-caption-band:112px}
+  html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame[data-caption-band="dual"]:not(.pseudo-fullscreen):not(:fullscreen):not(#_){--gt-caption-band:148px}
   html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame[data-caption-band]:not(.pseudo-fullscreen):not(:fullscreen):not(#_) > :is(div:first-child,iframe,.player-cover,.video-tap-toggle,.yt-pause-shield){
     position:absolute!important;inset:0 0 auto!important;width:100%!important;height:calc(100% - var(--gt-caption-band))!important;max-height:none!important;border-radius:0!important;
   }
   html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame[data-caption-band]:not(.pseudo-fullscreen):not(:fullscreen):not(#_) .subtitles.bottom{
-    bottom:0!important;top:auto!important;left:4px!important;right:4px!important;width:auto!important;max-width:none!important;min-height:var(--gt-caption-band)!important;transform:none!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;line-height:1.23!important;padding:4px 6px!important;background:#000!important;border:0!important;border-radius:0!important;font-size:clamp(15px,var(--subtitle-size),25px)!important;
+    bottom:0!important;top:auto!important;left:4px!important;right:4px!important;width:auto!important;max-width:none!important;min-height:var(--gt-caption-band)!important;transform:none!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;line-height:1.23!important;padding:4px 6px!important;background:#000!important;border:0!important;border-radius:0!important;font-size:clamp(15px,var(--subtitle-size),clamp(16px,5vw,24px))!important;
   }
 }
 @media(orientation:landscape) and (max-height:620px) and (hover:none) and (pointer:coarse){
