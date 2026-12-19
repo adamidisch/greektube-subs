@@ -145,9 +145,9 @@ html body main.viewer.viewer.viewer.viewer.viewer>.watch-header .gts-header-acti
 }
 
 html body .app-header .brand-version:not(#_) {
-  padding:1px 5px!important;
+  padding:1px 4px!important;
   border-radius:999px!important;
-  font-size:12px!important;
+  font-size:11px!important;
   line-height:1.1!important;
 }
 
