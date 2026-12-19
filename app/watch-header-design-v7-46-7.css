@@ -1,0 +1,129 @@
+/* v7.46.7 preview — refined speaker byline and lighter control surfaces */
+
+html body .viewer.viewer.viewer.viewer.viewer .gts31-owner-copy:not(#_) {
+  display:flex!important;
+  flex:1 1 auto!important;
+  flex-direction:column!important;
+  align-items:flex-start!important;
+  justify-content:center!important;
+  gap:1px!important;
+  min-width:0!important;
+}
+
+html body .viewer.viewer.viewer.viewer.viewer .gts33-speaker-identity:not(#_) {
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:baseline!important;
+  gap:6px!important;
+  min-width:0!important;
+}
+
+html body .viewer.viewer.viewer.viewer.viewer .gts33-speaker-identity>small:not(#_) {
+  color:var(--gtp-muted)!important;
+  font-size:12px!important;
+  font-weight:400!important;
+  line-height:1.25!important;
+  white-space:nowrap!important;
+}
+
+html body .viewer.viewer.viewer.viewer.viewer .gts33-speaker-identity>span[aria-hidden="true"]:not(#_) {
+  color:var(--gtp-muted)!important;
+  font-size:12px!important;
+  line-height:1!important;
+}
+
+html body .viewer.viewer.viewer.viewer.viewer .gts33-speaker-identity>strong:not(#_) {
+  color:var(--gtp-text)!important;
+  font-size:14px!important;
+  font-weight:600!important;
+  line-height:1.25!important;
+}
+
+html body .viewer.viewer.viewer.viewer.viewer .gts31-owner-marker:not(#_) {
+  width:3px!important;
+  height:42px!important;
+  flex:0 0 3px!important;
+  align-self:center!important;
+  border-radius:999px!important;
+}
+
+html body .viewer.viewer.viewer.viewer.viewer .gts33-speaker-meta:not(#_) {
+  display:flex!important;
+  align-items:flex-start!important;
+  gap:0!important;
+  margin:0!important;
+  overflow:visible!important;
+}
+
+html body .viewer.viewer.viewer.viewer.viewer .gts33-speaker-meta>button:not(#_) {
+  min-height:28px!important;
+  margin-top:0!important;
+  padding:0 2px!important;
+  color:var(--gtp-accent-text)!important;
+  font-size:12px!important;
+  font-weight:500!important;
+  line-height:1.25!important;
+}
+
+html body .viewer.viewer.viewer.viewer.viewer .gts31-owner-actions>button::before {
+  inset:6px!important;
+  border-radius:9px!important;
+}
+
+html body .viewer.viewer.viewer.viewer.viewer .gts31-owner-actions>button>svg {
+  width:13px!important;
+  height:13px!important;
+}
+
+html body main.viewer.viewer.viewer.viewer.viewer>.watch-header .gts-header-actions :is(.theme-quick-toggle,.icon-button):not(#_):not(#__ )::before {
+  inset:6px!important;
+  border-radius:9px!important;
+}
+
+html body main.viewer.viewer.viewer.viewer.viewer>.watch-header .gts-header-actions :is(.theme-quick-toggle,.icon-button):not(#_):not(#__ ) svg {
+  width:17px!important;
+  height:17px!important;
+}
+
+html body .app-header .brand-version:not(#_) {
+  padding:1px 5px!important;
+  border-radius:999px!important;
+  font-size:12px!important;
+  line-height:1.1!important;
+}
+
+html body .gts33-bio-modal:not(#_) {
+  border-radius:18px!important;
+}
+
+html body .gts33-bio-modal>header h2 {
+  font-size:18px!important;
+  line-height:1.2!important;
+}
+
+html body .gts33-bio-intro {
+  font-size:14px!important;
+  line-height:1.55!important;
+}
+
+html body .gts33-bio-facts p {
+  font-size:14px!important;
+  line-height:1.5!important;
+}
+
+@media(max-width:520px) {
+  html body .gts33-bio-modal:not(#_) {
+    border-radius:18px!important;
+  }
+
+  html body .gts33-bio-modal>header h2 {
+    font-size:17px!important;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  html body .gts33-bio-backdrop,
+  html body .gts33-bio-modal {
+    animation:none!important;
+  }
+}
