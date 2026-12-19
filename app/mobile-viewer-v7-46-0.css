@@ -55,6 +55,7 @@ html body .app-shell.home-awaiting-state .library-tools{visibility:hidden!import
 /* v7.46.2: approved B home layout. All selectors exclude viewer and settings surfaces.
    No changes to player geometry, saved moments, translation or navigation handlers. */
 .home-card-actions,.home-featured-duration,.home-sort-icon,.home-featured-play-icon{display:none}
+.desktop-card-controls{display:contents}
 html body .app-shell.home-minimal .home-featured-context{color:var(--muted)!important;text-transform:none!important;letter-spacing:0!important;font-size:14px!important;font-weight:500!important}
 @media(max-width:720px){
 html body .app-shell.home-minimal.home-minimal.home-minimal.home-minimal.home-minimal:not(.viewer):not(#_){--home-ink:#f2f3f6;--home-muted:#aeb3bd;--home-accent:#b3a5f8;--home-control:#191b24;--home-line:#30323d;--home-selected:#30294a;}
@@ -143,4 +144,12 @@ html body .app-shell.home-minimal.home-minimal.home-minimal.home-minimal.home-mi
 html body .app-shell.home-minimal.home-minimal.home-minimal.home-minimal.home-minimal:not(.viewer):not(#_).quick-filters button:focus-visible{outline:2px solid var(--home-accent)!important;outline-offset:-2px!important}
 html body .app-shell.home-minimal:not(.viewer):not(#_) .featured .featured-actions .home-featured-play-icon{display:inline-flex!important;width:16px;height:16px;flex:none;align-items:center;justify-content:center}
 html body .app-shell.home-minimal:not(.viewer):not(#_) .featured .featured-actions .home-featured-play-icon svg{width:16px;height:16px}
+html body .app-shell.home-minimal.home-minimal.home-minimal.home-minimal.home-minimal:not(.viewer):not(#_):not(#__) :is(.continue-row,.video-grid){grid-template:minmax(0,auto) / minmax(0,1fr)!important;grid-auto-flow:row!important;grid-auto-rows:auto!important;grid-auto-columns:auto!important}
+html body .app-shell.home-minimal.home-minimal.home-minimal.home-minimal.home-minimal:not(.viewer):not(#_):not(#__) :is(.continue-row,.video-grid)>.video-card{grid-column:1!important;grid-row:auto!important}
+html body .app-shell.home-minimal.home-minimal.home-minimal.home-minimal.home-minimal:not(.viewer):not(#_):not(#__) :is(.continue-row,.video-grid)>.video-card .desktop-card-controls{display:none!important}
+html body .app-shell.home-minimal.home-minimal.home-minimal.home-minimal.home-minimal:not(.viewer):not(#_):not(#__) .continue-row>.continue-card:nth-child(n+3){display:none!important}
+html body .app-shell.home-minimal.home-minimal.home-minimal.home-minimal.home-minimal:not(.viewer):not(#_):not(#__) .featured .featured-actions .featured-resume{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;gap:4px!important}
+html body .app-shell.home-minimal.home-minimal.home-minimal.home-minimal.home-minimal:not(.viewer):not(#_):not(#__) .featured .featured-actions .featured-resume span:not(.home-featured-play-icon){font-size:14px!important;line-height:1.25!important;font-weight:500!important;display:inline!important}
+html body .app-shell.home-minimal.home-minimal.home-minimal.home-minimal.home-minimal:not(.viewer):not(#_):not(#__) .featured .featured-actions .home-featured-play-icon{display:inline-flex!important;flex:0 0 16px!important;margin:0!important;padding:0!important}
+html body .app-shell.home-minimal.home-minimal.home-minimal.home-minimal.home-minimal:not(.viewer):not(#_):not(#__) :is(.continue-row,.video-grid)>.video-card .thumb .new-badge{top:4px!important;bottom:auto!important}
 }
