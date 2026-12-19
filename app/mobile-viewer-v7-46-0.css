@@ -13,35 +13,42 @@ html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-share:not(#_){position
 .moment-draft-status:empty{display:none}
 .moment-form textarea[name="note"]{resize:vertical;min-height:72px;width:100%;font-size:16px;line-height:1.4;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--text)}
 @media(max-width:720px){
-  /* The latest video is a compact media card. Keep both actions in one row. */
-  html body .app-shell:not(.viewer) .featured:not(.featured-loading):not(#_){display:grid!important;grid-template-columns:104px minmax(0,1fr)!important;align-items:start!important;gap:9px!important;padding:8px!important;min-height:0!important;height:auto!important;border-radius:12px!important}
-  html body .app-shell:not(.viewer) .featured:not(.featured-loading) .featured-media:not(#_){width:100%!important;height:auto!important;min-height:0!important;aspect-ratio:16/9!important;border-radius:8px!important;padding:0!important;overflow:hidden!important;margin:0!important}
-  html body .app-shell:not(.viewer) .featured:not(.featured-loading) .featured-media img:not(#_){width:100%!important;height:100%!important;object-fit:cover!important}
-  html body .app-shell:not(.viewer) .featured:not(.featured-loading) .featured-panel:not(#_){display:flex!important;flex-direction:column!important;gap:4px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;position:relative!important}
-  html body .app-shell:not(.viewer) .featured .home-featured-context:not(#_){font-size:10px!important;line-height:1.2!important;margin:0!important;padding-right:44px!important}
-  html body .app-shell:not(.viewer) .featured .featured-meta:not(#_){display:flex!important;position:absolute!important;top:3px!important;right:3px!important;align-items:center!important;z-index:2;min-height:0!important;margin:0!important}
-  html body .app-shell:not(.viewer) .featured .featured-meta > :not(.featured-favorite){display:none!important}
-  html body .app-shell:not(.viewer) .featured .featured-favorite:not(#_){min-width:44px!important;min-height:44px!important;width:44px!important;height:44px!important;margin:0!important}
-  html body .app-shell:not(.viewer) .featured .featured-panel h2:not(#_){font-size:14px!important;font-weight:600!important;line-height:1.25!important;margin:0!important;padding-right:44px!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  html body .app-shell:not(.viewer) .featured .featured-original-title:not(#_){display:none!important}
-  html body .app-shell:not(.viewer) .featured .featured-speaker:not(#_){font-size:11px!important;line-height:1.3!important;margin:0!important}
-  html body .app-shell:not(.viewer) .featured .featured-actions:not(#_){display:flex!important;flex-wrap:wrap!important;gap:4px!important;margin:1px 0 0!important;align-items:stretch}
-  html body .app-shell:not(.viewer) .featured .featured-actions button:not(#_){flex:1 1 auto!important;min-width:0!important;width:auto!important;min-height:44px!important;height:44px!important;padding:4px 6px!important;font-size:11px!important;white-space:normal!important;border-radius:8px!important}
-  html body .app-shell:not(.viewer) .featured .featured-actions button small:not(#_){display:none!important}
-  html body .app-shell:not(.viewer) .featured .latest-moment:not(#_){min-height:44px!important;margin:0!important;padding:4px 7px!important;font-size:11px!important;gap:2px!important}
-  html body .app-shell:not(.viewer) .featured .latest-moment strong:not(#_){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px!important}
-  html body .app-shell:not(.viewer) .featured .featured-play:not(#_){width:28px!important;height:28px!important;font-size:12px!important}
-  html body .app-shell:not(.viewer) .featured .featured-overlay:not(#_){display:none!important}
+  /* Media and metadata share the top row; actions and last moment span the card. */
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading):not(#_){display:grid!important;grid-template-columns:minmax(0,39%) minmax(0,1fr)!important;grid-template-areas:"media context" "media title" "media speaker" "actions actions" "moment moment"!important;grid-template-rows:auto auto auto auto auto!important;align-items:start!important;align-content:start!important;column-gap:10px!important;row-gap:4px!important;padding:10px!important;min-height:0!important;height:auto!important;border-radius:12px!important;position:relative!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-media:not(#_){grid-area:media!important;align-self:start!important;width:100%!important;height:auto!important;min-height:0!important;aspect-ratio:16/9!important;border-radius:8px!important;padding:0!important;overflow:hidden!important;margin:0!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-media img:not(#_){width:100%!important;height:100%!important;object-fit:cover!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-panel:not(#_){display:contents!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .home-featured-context:not(#_){grid-area:context!important;font-size:11px!important;line-height:1.2!important;margin:0!important;padding:0!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-meta:not(#_){display:flex!important;position:absolute!important;top:10px!important;left:10px!important;right:auto!important;align-items:center!important;z-index:3;min-height:0!important;margin:0!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-meta > :not(.featured-favorite){display:none!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-favorite:not(#_){min-width:36px!important;min-height:36px!important;width:36px!important;height:36px!important;margin:0!important;color:#fff!important;background:rgba(12,13,16,.76)!important;border-color:rgba(255,255,255,.25)!important;position:relative!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-favorite::after{content:"";position:absolute;inset:-4px}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-favorite.active:not(#_){color:#f4847b!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-panel h2:not(#_){grid-area:title!important;font-size:14px!important;font-weight:600!important;line-height:1.3!important;margin:0!important;padding:0!important;display:block!important;overflow:visible!important;-webkit-line-clamp:unset!important;overflow-wrap:anywhere!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-original-title:not(#_){display:none!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-speaker:not(#_){grid-area:speaker!important;font-size:12px!important;line-height:1.3!important;margin:0!important;padding:0!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-actions:not(#_){grid-area:actions!important;display:grid!important;grid-auto-flow:column!important;grid-auto-columns:minmax(0,1fr)!important;grid-template-columns:none!important;gap:8px!important;margin:6px 0 0!important;align-items:stretch}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-actions button:not(#_){min-width:0!important;width:100%!important;min-height:44px!important;height:44px!important;padding:4px 5px!important;font-size:12px!important;white-space:normal!important;border-radius:8px!important;box-shadow:none!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-actions button small:not(#_){display:none!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .latest-moment:not(#_){grid-area:moment!important;display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;min-width:0!important;width:100%!important;min-height:44px!important;margin:2px 0 0!important;padding:5px 8px!important;font-size:11px!important;gap:8px!important;text-align:left!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .latest-moment span:not(#_){flex:none!important;white-space:nowrap!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .latest-moment strong:not(#_){min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;font-size:12px!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-play:not(#_){width:28px!important;height:28px!important;font-size:12px!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .featured:not(.featured-loading) .featured-overlay:not(#_){display:none!important}
+  html body .app-shell.app-shell.app-shell:not(.viewer) .home-intro h1:not(#_){font-size:clamp(23px,6.2vw,28px)!important;line-height:1.16!important}
+  html body .app-shell.app-shell.app-shell .continue-card .card-original-title:not(#_){display:none!important}
+  html body .app-shell.app-shell.app-shell .continue-card .thumb .thumb-top-right:not(#_){gap:4px!important}
+  html body .app-shell.app-shell.app-shell .continue-card .thumb .card-category:not(#_){font-size:10px!important;padding:3px 5px!important;max-width:90px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
 
   html body .viewer.viewer.viewer.viewer.viewer .gtp-controls:not(#_){margin:4px 0 0!important;padding:0 2px!important;gap:6px!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-row:not(#_){gap:6px!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-seek-track:not(#_){height:24px!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-transport:not(#_){gap:15px!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-skip:not(#_){width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important}
-  html body .viewer.viewer.viewer.viewer.viewer .gtp-play:not(#_){width:52px!important;height:52px!important;min-width:52px!important;min-height:52px!important;box-shadow:none!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-play:not(#_){width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;box-shadow:none!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-tools:not(#_){gap:5px!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-tool:not(#_),html body .viewer.viewer.viewer.viewer.viewer .gtp-speed:not(#_){height:44px!important;min-height:44px!important;border-radius:9px!important;gap:2px!important;padding:2px!important}
-  html body .viewer.viewer.viewer.viewer.viewer .gtp-tool span:not(#_),html body .viewer.viewer.viewer.viewer.viewer .gtp-speed-label:not(#_){font-size:10px!important;font-weight:500!important}
+  html body .viewer.viewer.viewer.viewer.viewer .gtp-tool span:not(#_),html body .viewer.viewer.viewer.viewer.viewer .gtp-speed-label:not(#_){font-size:11px!important;font-weight:500!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-tool svg:not(#_){width:15px!important;height:15px!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-speed b:not(#_){font-size:14px!important;line-height:15px!important}
   html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-wrap:not(#_){gap:6px!important}
@@ -55,14 +62,14 @@ html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-share:not(#_){position
      Only bottom-position captions use this band; top/center preferences remain unchanged. */
   html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame[data-caption-band]:not(.pseudo-fullscreen):not(:fullscreen):not(#_){
     --gt-caption-band:76px;
-    aspect-ratio:auto!important;height:calc((min(100vw,440px) - 16px) * .5625 + var(--gt-caption-band))!important;max-height:none!important;background:#000!important;
+    box-sizing:content-box!important;border:0!important;aspect-ratio:16/9!important;height:auto!important;padding-bottom:var(--gt-caption-band)!important;max-height:none!important;background:#000!important;
   }
   html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame[data-caption-band="dual"]:not(.pseudo-fullscreen):not(:fullscreen):not(#_){--gt-caption-band:112px}
   html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame[data-caption-band]:not(.pseudo-fullscreen):not(:fullscreen):not(#_) > :is(div:first-child,iframe,.player-cover,.video-tap-toggle,.yt-pause-shield){
     position:absolute!important;inset:0 0 auto!important;width:100%!important;height:calc(100% - var(--gt-caption-band))!important;max-height:none!important;border-radius:0!important;
   }
   html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame[data-caption-band]:not(.pseudo-fullscreen):not(:fullscreen):not(#_) .subtitles.bottom{
-    bottom:0!important;top:auto!important;left:4px!important;right:4px!important;width:auto!important;max-width:none!important;min-height:var(--gt-caption-band)!important;transform:none!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;line-height:1.23!important;padding:4px 6px!important;background:#000!important;border:0!important;border-radius:0!important;font-size:clamp(15px,var(--subtitle-size),21px)!important;
+    bottom:0!important;top:auto!important;left:4px!important;right:4px!important;width:auto!important;max-width:none!important;min-height:var(--gt-caption-band)!important;transform:none!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;line-height:1.23!important;padding:4px 6px!important;background:#000!important;border:0!important;border-radius:0!important;font-size:clamp(15px,var(--subtitle-size),25px)!important;
   }
 }
 @media(orientation:landscape) and (max-height:620px) and (hover:none) and (pointer:coarse){
@@ -72,7 +79,7 @@ html body .viewer.viewer.viewer.viewer.viewer .gtp-moment-share:not(#_){position
 /* Search is revealed only after the featured card and account history are resolved. */
 html body .app-shell.home-awaiting-state .library-tools{visibility:hidden!important}
 @media(max-width:720px){
-  html body .app-shell .featured.featured-loading:not(#_){display:grid!important;grid-template-columns:104px minmax(0,1fr)!important;gap:9px!important;align-items:start!important;min-height:120px!important;height:auto!important;padding:8px!important;border-radius:12px!important}
+  html body .app-shell .featured.featured-loading:not(#_){display:grid!important;grid-template-columns:minmax(0,39%) minmax(0,1fr)!important;gap:10px!important;align-items:start!important;min-height:152px!important;height:auto!important;padding:8px!important;border-radius:12px!important}
   html body .app-shell .featured.featured-loading .home-featured-loading-image:not(#_){height:auto!important;min-height:0!important;aspect-ratio:16/9!important;border-radius:8px!important}
   html body .app-shell .featured.featured-loading .home-featured-loading-info:not(#_){min-height:0!important;padding:0!important;gap:5px!important}
 }
