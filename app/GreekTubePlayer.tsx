@@ -1555,7 +1555,7 @@ export default function GreekTubePlayer() {
           <div className="watch-main">
             <div className="gts31-owner">
               <i className="gts31-owner-marker" aria-hidden="true"/>
-              <span className="gts31-owner-copy"><strong>{displaySpeakerName}</strong>{displaySpeakerRole&&<span className="gts33-speaker-meta"><small>{displaySpeakerRole}</small>{canonicalSpeaker?.biography&&<button type="button" data-tip={tr("Βιογραφικό ομιλητή","Speaker biography")} aria-haspopup="dialog" aria-expanded={speakerBioOpen} onClick={()=>{player.current?.pauseVideo();setIsPlaying(false);setSpeakerBioOpen(true);}}>{tr("Περισσότερα")}<span aria-hidden="true">›</span></button>}</span>}</span>
+              <span className="gts31-owner-copy"><span className="gts33-speaker-identity">{displaySpeakerRole&&<small>{displaySpeakerRole}</small>}{displaySpeakerRole&&displaySpeakerName&&<span aria-hidden="true">·</span>}{displaySpeakerName&&<strong>{displaySpeakerName}</strong>}</span>{canonicalSpeaker?.biography&&<span className="gts33-speaker-meta"><button type="button" data-tip={tr("Βιογραφικό ομιλητή","Speaker biography")} aria-haspopup="dialog" aria-expanded={speakerBioOpen} onClick={()=>{player.current?.pauseVideo();setIsPlaying(false);setSpeakerBioOpen(true);}}>{tr("Περισσότερα")}<span aria-hidden="true">›</span></button></span>}</span>
               <span className="gts31-owner-actions">
                 <button type="button" aria-label="Επεξεργασία βίντεο" onClick={()=>void requestEdit(selected)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>
                 <i className="gtp-sep" aria-hidden="true"/>
