@@ -1711,7 +1711,7 @@ function FeaturedContent({featured,featuredHasHistory,featuredResumeTime,feature
         </button>
         <div className="featured-panel">
           <div className="home-featured-context">{featuredHasHistory?tr("ΤΕΛΕΥΤΑΙΑ ΠΡΟΒΟΛΗ"):tr("ΝΕΟΤΕΡΟ ΒΙΝΤΕΟ")}</div><div className="featured-meta"><span>{upperGreekLabel(`${tr(CATEGORY_LABELS[featured.category])} · ${tr("Προβολές","Views")}: ${featured.views||0}`)}</span>{newVideoIds.has(featured.id)&&<i>{tr("ΝΕΟ")}</i>}<button aria-label="Αγαπημένο" aria-pressed={featured.favorite} className={`featured-favorite ${featured.favorite?"active":""}`} onClick={()=>patchVideo(featured.id,{favorite:!featured.favorite})}>♥</button></div>
-          <h2>{appTitle(featured)}</h2>
+          <h2 title={appTitle(featured)}>{appTitle(featured)}</h2>
           {englishTitle(featured)&&<p className="featured-original-title">{englishTitle(featured)}</p>}
           <small className="featured-speaker">{featured.speakerName||speakerForVideo(featured.id,featured.channel).name}</small>
           <div className="featured-actions">
