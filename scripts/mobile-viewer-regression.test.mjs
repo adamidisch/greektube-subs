@@ -40,4 +40,11 @@ assert.match(jsx,/setFilter\("recent"\);setCategory\("all"\);setSearch\(""\)/,"v
 assert.match(jsx,/function FeaturedContent/);
 assert.match(jsx,/function HomeLayoutFixture/);
 assert.doesNotMatch(jsx,/Η διάρκεια υπολογίζεται…/);
+assert.match(jsx,/className="caption-media-spacer"/,"fixed aspect media reserve exists in actual player");
+assert.doesNotMatch(jsx,/className=\{\x60yt-pause-shield/,"pause must not mask actual video");
+assert.match(css,/grid-area:1\/1!important;width:100%!important;height:auto!important;aspect-ratio:16\/9/);
+assert.match(css,/grid-area:2\/1!important;position:relative/,"captions fit actual text height rather than covering picture");
+assert.doesNotMatch(css,/--gt-caption-band:96px/);
+assert.match(jsx,/onKeyDown=\{event=>event.stopPropagation\(\)\} onClick=\{event=>event.stopPropagation\(\)\}/,"keyboard range remains operable");
+assert.match(jsx,/\.filter\(m=>m.videoId===selected.id\)\.sort\(\(a,b\)=>a.time-b.time\)/,"saved moments are shown chronologically");
 console.log("Mobile viewer and moment draft regression checks passed");
