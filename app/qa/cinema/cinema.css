@@ -90,8 +90,14 @@ html:has(.gtc[data-day=true]),body:has(.gtc[data-day=true]){background:#f7f8fb!i
  .gtc main{max-width:min(900px,calc((100dvh - 310px)*1.7778));min-width:min(90vw,540px)}
  .gtc .gtc-visual{border-radius:6px}
  .gtc header{min-height:66px}
- .gtc-options,.gtc-actions{width:calc(50% - 5px);display:inline-grid;vertical-align:middle}
- .gtc-actions{margin-left:10px}
+ .gtc-info{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}
+ .gtc-info>:not(.gtc-options,.gtc-actions){grid-column:1/-1}
+ .gtc-info .gtc-author{justify-self:start}
+ .gtc-info :is(.gtc-options,.gtc-actions){min-width:0;width:100%;margin:4px 0}
+ .gtc-info .gtc-actions{grid-column:2}
+ .gtc-info .gtc-options{grid-column:1}
+ .gtc-info:has(.gtc-options button:nth-child(3)) .gtc-options{grid-template-columns:1fr 1fr 46px}
+ @media(max-height:700px){.gtc-info .gtc-actions,.gtc-info .gtc-options{grid-column:1/-1}}
  .gtc-row{grid-template-columns:1fr 50px 52px 50px 1fr;gap:14px}
  .gtc-deck{padding:0 5px 12px}
  .gtc-info{margin:4px 5px}
