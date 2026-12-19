@@ -301,3 +301,6 @@ html[data-theme="light"] body .viewer.viewer.viewer.viewer.viewer .player-info-c
 @media(max-width:359px){
   html body main.viewer.viewer.viewer.viewer.viewer>.watch-header:not(#_):not(#__){grid-template-columns:44px minmax(0,1fr) auto!important;padding:0 5px!important}
 }
+
+/* 7.46.6 — native player must receive real touch/click events while paused. */
+html body .viewer.viewer.viewer.viewer.viewer .video-frame>.youtube-player-host iframe:not(#_):not(#__){pointer-events:auto!important}

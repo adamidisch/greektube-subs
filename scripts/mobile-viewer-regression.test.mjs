@@ -84,3 +84,5 @@ assert.match(jsx,/if\(linkPending\|\|!hydrated\)return/,"startup waits for the r
 assert.match(css,/\.route-startup\{position:fixed;inset:0/,"fallback covers the footer");
 assert.match(jsx,/className="app-header watch-header"/);
 console.log("Startup and native player fallback regression checks passed");
+
+assert.match(css,/\.video-frame>\.youtube-player-host iframe:not\(#_\):not\(#__\)\{pointer-events:auto!important\}/,"native iframe must override legacy pointer-events:none");
