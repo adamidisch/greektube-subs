@@ -560,6 +560,8 @@ export default function GreekTubePlayer() {
     if(isAlignmentProofRequest(location.search)){
       proofModeRef.current=true;
       proofVersionRef.current=isV81AlignmentProofRequest(location.search)?"v81":"v8";
+      // The explicit proof route uses its bundled fixture instead of personal or shared state.
+      setState(current=>({...current,videos:SEED.filter(video=>video.id===ALIGNMENT_PROOF_VIDEO_ID)}));
       setHydrated(true);setLibraryShown(true);
       return;
     }

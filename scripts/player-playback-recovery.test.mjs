@@ -85,6 +85,7 @@ function fixture() {
 }
 const jsx = readFileSync(new URL("../app/GreekTubePlayer.tsx", import.meta.url), "utf8");
 const styles = readFileSync(new URL("../app/player-playback-recovery.css", import.meta.url), "utf8");
+assert.match(jsx, /if\(isAlignmentProofRequest\(location\.search\)\)\{[\s\S]*?videos:SEED\.filter\(video=>video\.id===ALIGNMENT_PROOF_VIDEO_ID\)/);
 assert.match(jsx, /recovery\.observe\(data\)/);
 assert.match(jsx, /onAutoplayBlocked:.*recovery\.blocked\(\)/);
 assert.match(jsx, /onError:.*fail\(\)/);
