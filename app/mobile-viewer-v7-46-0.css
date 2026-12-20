@@ -269,7 +269,18 @@ html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame.pseudo-
 html body .viewer .video-frame.pseudo-fullscreen>.youtube-player-host iframe{max-width:none!important;min-width:0!important;min-height:0!important;border-radius:0!important}
 html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame.pseudo-fullscreen .subtitles.bottom:not(#_){bottom:max(4%,calc(env(safe-area-inset-bottom) + 8px))!important;max-width:min(88%,calc(100% - 2 * max(16px,env(safe-area-inset-left),env(safe-area-inset-right))))!important}
 html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame.pseudo-fullscreen.player-ui-visible .subtitles.bottom:not(#_){bottom:calc(max(10px,env(safe-area-inset-bottom)) + 64px)!important}
-html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame.pseudo-fullscreen .custom-fullscreen:not(#_){position:absolute!important;top:max(8px,env(safe-area-inset-top))!important;right:max(10px,env(safe-area-inset-right))!important;bottom:auto!important;left:auto!important;transform:none!important;width:44px!important;height:44px!important}
+html body .viewer.viewer.viewer.viewer.viewer .watch-layout .video-frame.pseudo-fullscreen .custom-fullscreen:not(#_){color:#fff!important;background:rgba(15,17,24,.88)!important;border:1px solid rgba(255,255,255,.32)!important;position:absolute!important;top:max(8px,env(safe-area-inset-top))!important;right:max(10px,env(safe-area-inset-right))!important;bottom:auto!important;left:auto!important;transform:none!important;width:44px!important;height:44px!important}
+
+html body .viewer .video-frame.pseudo-fullscreen .custom-fullscreen:not(#_) svg{color:#fff!important;stroke:currentColor!important}
+html body .viewer .video-frame.pseudo-fullscreen .player-seek-ui .player-seek-bar:not(#_){
+  position:absolute!important;top:auto!important;bottom:0!important;height:44px!important;margin:0!important;
+}
+html body .viewer .video-frame.pseudo-fullscreen .player-seek-ui .player-time-label:not(#_){
+  top:auto!important;bottom:34px!important;pointer-events:none!important;color:#fff!important;
+}
+@media(max-width:720px){
+  html body .viewer .gtp-speed .ui-dd-btn:not(#_){min-height:44px!important}
+}
 
 /* 7.46.5 — native playback fallback, unified loading and watch header. */
 html body #gt-splash,html body .route-startup{background:#0b0c0f;color:#e9eaf0}
@@ -295,8 +306,8 @@ html body .viewer.viewer.viewer.viewer.viewer .gts33-speaker-meta>button:not(#_)
 html body .viewer.viewer.viewer.viewer.viewer .player-info-card .player-greek-title:not(#_){color:#e7e4ff!important;background:linear-gradient(100deg,#e9e6ff 0%,#b7b0fa 65%,#8ebcd9 100%)!important;background-clip:text!important;-webkit-background-clip:text!important;-webkit-text-fill-color:transparent!important}
 html[data-theme="light"] body .viewer.viewer.viewer.viewer.viewer .player-info-card .player-greek-title:not(#_){color:#363068!important;background:linear-gradient(105deg,#272342 0%,#504298 64%,#185a76 100%)!important;background-clip:text!important;-webkit-background-clip:text!important;-webkit-text-fill-color:transparent!important}
 @media(max-width:720px){
-  html body main.viewer.viewer.viewer.viewer.viewer>.watch-header:not(#_):not(#__){height:60px!important;min-height:60px!important;display:grid!important;grid-template-columns:1fr 40px 1fr!important;gap:0!important;align-items:center!important;padding:0 12px!important;margin:0!important;box-shadow:none!important;border-bottom:1px solid var(--watch-border)!important}
-  html body main.viewer.viewer.viewer.viewer.viewer>.watch-header>.brand:not(#_):not(#__){width:40px!important;height:44px!important;min-width:40px!important;display:grid!important;place-items:center!important;justify-self:center!important;padding:0!important;margin:0!important;transform:none!important;overflow:visible!important}
+  html body main.viewer.viewer.viewer.viewer.viewer>.watch-header:not(#_):not(#__){height:60px!important;min-height:60px!important;display:grid!important;grid-template-columns:1fr 44px 1fr!important;gap:0!important;align-items:center!important;padding:0 12px!important;margin:0!important;box-shadow:none!important;border-bottom:1px solid var(--watch-border)!important}
+  html body main.viewer.viewer.viewer.viewer.viewer>.watch-header>.brand:not(#_):not(#__){width:44px!important;height:44px!important;min-width:44px!important;display:grid!important;place-items:center!important;justify-self:center!important;padding:0!important;margin:0!important;transform:none!important;overflow:visible!important}
   html body main.viewer.viewer.viewer.viewer.viewer>.watch-header>.brand :is(span:not(.brand-mark),small){display:none!important}
   html body main.viewer.viewer.viewer.viewer.viewer>.watch-header>.brand .brand-mark:not(#_){display:block!important;width:32px!important;height:32px!important;flex:none!important;margin:0!important}
   html body main.viewer.viewer.viewer.viewer.viewer>.watch-header>.back-library:not(#_):not(#__),
