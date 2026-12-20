@@ -34,7 +34,7 @@ export function subscribePlayerOrientation(win: Window, onChange:(landscape:bool
       settle=win.setTimeout(()=>{settle=undefined;sync();},350);
     }
   };
-  const sources:[EventTarget|undefined,string][]=[
+  const sources:[EventTarget|null|undefined,string][]=[
     [landscape,"change"],[win,"resize"],[win,"orientationchange"],[win,"pageshow"],
     [screenOrientation,"change"],[viewport,"resize"]
   ];
