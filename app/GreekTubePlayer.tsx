@@ -16,6 +16,7 @@ import { canonicalSpeakerForVideo, type CanonicalSpeakerProfile } from "./speake
 import {activeSkipTarget,normalizeSkipRanges,SKIP_RANGES_UPDATED_EVENT,VIDEO_EDITOR_SAVED_EVENT,type SkipRange} from "./skip-ranges";
 import {subtitleLines} from "./subtitle-display";
 import {isMobilePlayer,subscribePlayerOrientation} from "./player-orientation";
+import {createPlaybackRecovery,type PlaybackPhase} from "./player-playback-recovery";
 import {auditSubtitleEvents,displaySubtitleTrack,legacySubtitleTrack,subtitleEventAt,type SubtitleTrack} from "./subtitle-track";
 import SubtitleTranscript from "./SubtitleTranscript";
 import {APP_LANGUAGE_EVENT,APP_LANGUAGE_KEY,getAppLanguage,setAppLanguage,tr,useAppLanguage,type AppLanguage} from "./app-language";
@@ -447,7 +448,9 @@ export default function GreekTubePlayer() {
   },[orientationActive,selectedId]);
   const [isPlaying,setIsPlaying]=useState(false);
   const [playerReady,setPlayerReady]=useState(false);
-  const [playerLoadFailed,setPlayerLoadFailed]=useState(false);
+  const [playbackPhase,setPlaybackPhase]=useState<PlaybackPhase>("idle");
+  const playerLoadFailed=playbackPhase==="failed";
+  const [recovery]=useState(()=>createPlaybackRecovery(phase=>{setPlaybackPhase(phase);if(phase==="failed"||phase==="blocked")setIsPlaying(false);}));
   const [volume,setVolumeState]=useState(100);
   const [isMuted,setIsMuted]=useState(false);
   const [volumeSliderOpen,setVolumeSliderOpen]=useState(false);
@@ -532,6 +535,7 @@ export default function GreekTubePlayer() {
   },[]);
   useEffect(()=>()=>{
     playerGeneration.current++;
+    recovery.dispose();
     if(playerReadyTimer.current)clearTimeout(playerReadyTimer.current);
     if(videoTapTimer.current)clearTimeout(videoTapTimer.current);
     player.current?.destroy();player.current=null;
@@ -918,8 +922,9 @@ export default function GreekTubePlayer() {
     playerGeneration.current++;playWhenReady.current=false;
     if(playerReadyTimer.current)clearTimeout(playerReadyTimer.current);
     disposePlayer();
-    setPlayerReady(false);setPlayerLoadFailed(false);setIsPlaying(false);setPlayhead(0);setActive(-1);
-    pendingPlayerStart.current=start??video.lastPosition;
+    recovery.reset();setPlayerReady(false);setIsPlaying(false);setPlayhead(0);setActive(-1);
+    pendingPlayerStart.current=Math.max(0,start??video.lastPosition??0);
+    lastKnownTime.current=pendingPlayerStart.current;pendingSeek.current=null;
     setSelectedId(video.id); setLinkUnavailable(false); setView("library"); setSpeakerBioOpen(false); setError(""); setLoadingDescription(video.description||tr("Ετοιμάζουμε την ελληνική περιγραφή του βίντεο.")); setLoadingPoints(knownPoints); setTranscriptOpen(showTranscript); setProcessingTelemetry(null); lastTelemetryUpdatedAt.current=null;
     const proofQuery=proofVersionRef.current==="v81"?ALIGNMENT_V81_PROOF_QUERY_VALUE:ALIGNMENT_PROOF_QUERY_VALUE;
     history.replaceState(null,"",`/?video=${video.id}${proofMode?`&proof=${proofQuery}`:""}${start?`&t=${Math.floor(start)}`:""}`);
@@ -1082,14 +1087,15 @@ export default function GreekTubePlayer() {
   }
   function initPlayer(id:string,start:number){
     const generation=++playerGeneration.current;
-    pendingPlayerStart.current=start;
-    setPlayerLoadFailed(false);setPlayerReady(false);setIsPlaying(false);
+    pendingPlayerStart.current=start;lastKnownTime.current=start;pendingSeek.current=null;
+    if(playerReadyTimer.current)clearTimeout(playerReadyTimer.current);
+    recovery.reset();setPlayerReady(false);setIsPlaying(false);
     let created=false,started=false;
     const valid=()=>generation===playerGeneration.current;
     const disableYouTubeCaptions=(target:Player)=>{
       if(target.getOptions?.().includes("captions"))target.unloadModule?.("captions");
     };
-    const fail=()=>{if(valid()){setPlayerLoadFailed(true);setIsPlaying(false);}};
+    const fail=()=>{if(valid()){if(playerReadyTimer.current)clearTimeout(playerReadyTimer.current);recovery.fail();setIsPlaying(false);}};
     const create=()=>{
       const host=playerHost.current;
       if(created||!valid()||!window.YT?.Player||!host)return;
@@ -1104,17 +1110,17 @@ export default function GreekTubePlayer() {
         onReady:({target}:{target:Player})=>{
           if(!valid())return;
           if(playerReadyTimer.current)clearTimeout(playerReadyTimer.current);
-          setPlayerLoadFailed(false);setPlayerReady(true);
+          recovery.reset();setPlayerReady(true);
           disableYouTubeCaptions(target);window.setTimeout(()=>{if(valid())disableYouTubeCaptions(target)},350);
           target.setVolume(playerVolumeFromUi(volume));if(isMuted)target.mute();
           target.setPlaybackRate(pendingShareSpeed.current??state.settings.speed);pendingShareSpeed.current=null;
           // start is already provided to the embed. Do not issue seekTo before the native play gesture.
           if(start>1&&Number.isFinite(start)){lastKnownTime.current=start;setPlayhead(start+state.settings.delay);}
-          if(state.settings.autoplay||playWhenReady.current){playWhenReady.current=false;target.playVideo();}
+          if(state.settings.autoplay||playWhenReady.current){playWhenReady.current=false;requestPlayback(target);}
         },
         onApiChange:({target}:{target:Player})=>{if(valid())disableYouTubeCaptions(target)},
-        onStateChange:({target,data}:{target:Player;data:number})=>{if(!valid())return;disableYouTubeCaptions(target);setIsPlaying(data===1);if(data===1){setPlayerLoadFailed(false);if(!started){started=true;const actual=target.getCurrentTime();if(start>1&&pendingPlayerStart.current===start&&Number.isFinite(actual)&&Math.abs(actual-start)>1.5){target.seekTo(start,true);lastKnownTime.current=start;pendingSeek.current={target:start,at:performance.now(),retried:false};}}}},
-        onAutoplayBlocked:()=>{if(valid())setIsPlaying(false);},
+        onStateChange:({target,data}:{target:Player;data:number})=>{if(!valid())return;disableYouTubeCaptions(target);recovery.observe(data);setIsPlaying(data===1);if(data===1&&!started){started=true;const actual=target.getCurrentTime();if(start>1&&pendingPlayerStart.current===start&&Number.isFinite(actual)&&Math.abs(actual-start)>1.5){target.seekTo(start,true);lastKnownTime.current=start;pendingSeek.current={target:start,at:performance.now(),retried:false};}}},
+        onAutoplayBlocked:()=>{if(valid()){recovery.blocked();setIsPlaying(false);}},
         onError:()=>{if(!valid())return;if(playerReadyTimer.current)clearTimeout(playerReadyTimer.current);fail();},
         onPlaybackRateChange:({data}:{data:number})=>{if(valid()&&isAllowedShareSpeed(data))setState(current=>({...current,settings:{...current.settings,speed:data}}));}
       }});
@@ -1123,7 +1129,7 @@ export default function GreekTubePlayer() {
     let script=document.querySelector<HTMLScriptElement>('script[src="https://www.youtube.com/iframe_api"]');
     if(!script){script=document.createElement("script");script.src="https://www.youtube.com/iframe_api";script.async=true;document.head.appendChild(script);}
     window.onYouTubeIframeAPIReady=create;
-    const apiTimeout=window.setTimeout(()=>{if(!valid())return;if(window.YT?.Player){create();return;}fail();},12000);
+    const apiTimeout=window.setTimeout(()=>{if(!valid())return;if(window.YT?.Player){create();return;}script?.remove();fail();},12000);
     script.addEventListener("load",()=>{if(window.YT?.Player){window.clearTimeout(apiTimeout);create();}},{once:true});
     script.addEventListener("error",()=>{window.clearTimeout(apiTimeout);if(valid()){script?.remove();fail();}},{once:true});
   }
@@ -1223,7 +1229,7 @@ export default function GreekTubePlayer() {
       if(event.code==="Space"||event.code==="KeyK"){
         event.preventDefault();
         if(event.repeat)return;
-        if(target.getPlayerState()===1)target.pauseVideo();else target.playVideo();
+        togglePlayback();
         setShowFsExit(true);revealPlayerUi();
         return;
       }
@@ -1244,7 +1250,7 @@ export default function GreekTubePlayer() {
     };
     addEventListener("keydown",key);
     return()=>{removeEventListener("keydown",key);};
-  },[selected,active,captions,state.settings.delay]);
+  },[selected,active,captions,state.settings.delay,playerReady,playerLoadFailed,playbackPhase]);
   useEffect(()=>()=>{if(keyboardSeekTimer.current)clearTimeout(keyboardSeekTimer.current);keyboardSeekTarget.current=null;},[]);
 
   /** YouTube can briefly report 0 while buffering after a seek; never let that send the viewer to the start. */
@@ -1277,7 +1283,7 @@ export default function GreekTubePlayer() {
     setPlayhead(next+state.settings.delay);
     revealPlayerUi();
   }
-  function seek(time:number){seekPlayer(time);currentPlayer()?.playVideo();}
+  function seek(time:number){seekPlayer(time);const target=currentPlayer();if(playerLoadFailed){retryPlayback();return;}if(target)requestPlayback(target);}
   seekRequest.current=(time,videoId)=>{if(videoId&&selected?.id!==videoId)return false;if(!currentPlayer())return false;seek(time);return true;};
   function skip(seconds:number){
     const base=keyboardSeekTarget.current??reliableTime();
@@ -1298,10 +1304,20 @@ export default function GreekTubePlayer() {
     setSeekPreview(ratio*duration);
     revealPlayerUi();
   }
+  function requestPlayback(target:Player){
+    if(target.getPlayerState()!==1){recovery.request();target.playVideo();}
+  }
+  function retryPlayback(){
+    if(!selectedId)return;
+    const position=pendingSeek.current?.target??lastKnownTime.current;
+    const start=Number.isFinite(position)?Math.max(0,position):0;
+    pendingSeek.current=null;keyboardSeekTarget.current=null;
+    playWhenReady.current=true;initPlayer(selectedId,start);
+  }
   function togglePlayback(){
-    if(playerLoadFailed&&selectedId){playWhenReady.current=true;initPlayer(selectedId,reliableTime());return;}
+    if(recovery.phase()==="failed"&&selectedId){retryPlayback();return;}
     const target=currentPlayer();if(!playerReady||!target||typeof target.getPlayerState!=="function"){playWhenReady.current=true;return;}
-    if(target.getPlayerState()===1)target.pauseVideo();else target.playVideo();
+    if(target.getPlayerState()===1||recovery.phase()==="waiting"){recovery.reset();target.pauseVideo();}else requestPlayback(target);
     revealFsExit();
   }
   function handleVideoTap(event:React.MouseEvent<HTMLButtonElement>){
@@ -1382,7 +1398,7 @@ export default function GreekTubePlayer() {
     if(navigator.share){try{await navigator.share({title:m.note,url});return;}catch{}}
     await copyText(url);
   }
-  function close(){playerGeneration.current++;playWhenReady.current=false;pendingSeek.current=null;keyboardSeekTarget.current=null;if(selectedId){const time=player.current?.getCurrentTime();const duration=player.current?.getDuration()||selected?.duration||0;if(typeof time==="number"&&Number.isFinite(time)&&time>0){patchVideo(selectedId,{lastPosition:time,duration:duration||0,progress:duration>0?Math.min(100,(time/duration)*100):selected?.progress||0,lastWatched:new Date().toISOString()});}}if(playerReadyTimer.current)clearTimeout(playerReadyTimer.current);if(videoTapTimer.current)clearTimeout(videoTapTimer.current);lastVideoTap.current=0;lastVideoTapZone.current=null;player.current?.destroy();player.current=null;setPlayerReady(false);setPlayerLoadFailed(false);setIsPlaying(false);setPlayhead(0);setActive(-1);setIsPseudoFullscreen(false);setCheckingReady(false);setSpeakerBioOpen(false);setSelectedId(null);setCaptions(null);setTranscriptOpen(false);setError("");history.replaceState(null,"","/");}
+  function close(){playerGeneration.current++;playWhenReady.current=false;pendingSeek.current=null;keyboardSeekTarget.current=null;if(selectedId){const time=player.current?.getCurrentTime();const duration=player.current?.getDuration()||selected?.duration||0;if(typeof time==="number"&&Number.isFinite(time)&&time>0){patchVideo(selectedId,{lastPosition:time,duration:duration||0,progress:duration>0?Math.min(100,(time/duration)*100):selected?.progress||0,lastWatched:new Date().toISOString()});}}if(playerReadyTimer.current)clearTimeout(playerReadyTimer.current);if(videoTapTimer.current)clearTimeout(videoTapTimer.current);lastVideoTap.current=0;lastVideoTapZone.current=null;player.current?.destroy();player.current=null;recovery.reset();setPlayerReady(false);setIsPlaying(false);setPlayhead(0);setActive(-1);setIsPseudoFullscreen(false);setCheckingReady(false);setSpeakerBioOpen(false);setSelectedId(null);setCaptions(null);setTranscriptOpen(false);setError("");history.replaceState(null,"","/");}
   function goToSettings(){
     playerScrollPosition.current=window.scrollY;
     const time=currentPlayer()?.getCurrentTime()||selected?.lastPosition||0;
@@ -1566,7 +1582,8 @@ export default function GreekTubePlayer() {
               <div className={`video-frame ${isPseudoFullscreen?"pseudo-fullscreen":""} ${controlsVisible||!isPlaying?"player-ui-visible":"player-ui-hidden"}`} data-caption-band={state.settings.subtitles&&state.settings.subtitlePosition==="bottom"?(state.settings.subtitleMode==="dual"?"dual":"single"):undefined} ref={fullscreenHost} onPointerMove={()=>revealPlayerUi()} onPointerDown={()=>revealPlayerUi()} onMouseLeave={()=>{if(isPlaying&&controlsTimer.current)controlsTimer.current=setTimeout(()=>setControlsVisible(false),900);}}>
                 <div ref={playerHost} className="youtube-player-host"/>
                 <div className="caption-media-spacer" aria-hidden="true"/>
-                <button className={`player-cover ${playerReady?"":"is-loading"} ${showPlayerCover?"is-visible":"is-hidden"}`} tabIndex={showPlayerCover?0:-1} aria-hidden={!showPlayerCover} aria-label={playerReady?tr("Αναπαραγωγή βίντεο"):playerLoadFailed?tr("Επανάληψη φόρτωσης βίντεο"):tr("Φόρτωση βίντεο")} onClick={event=>playerLoadFailed?initPlayer(selected.id,playhead||selected.lastPosition):handleVideoTap(event)}><img src={`https://i.ytimg.com/vi/${selected.id}/maxresdefault.jpg`} onError={e=>{e.currentTarget.src=`https://i.ytimg.com/vi/${selected.id}/hqdefault.jpg`}} alt=""/>{playerReady&&!playerLoadFailed?<span className="cover-play"><PlayIcon/></span>:<span className="cover-loading" aria-hidden="true"><i/><small>{playerLoadFailed?tr("ΠΑΤΗΣΤΕ ΓΙΑ ΕΠΑΝΑΛΗΨΗ"):tr("ΦΟΡΤΩΣΗ ΒΙΝΤΕΟ")}</small></span>}</button>
+                <button className={`player-cover ${playerReady||playerLoadFailed?"":"is-loading"} ${showPlayerCover?"is-visible":"is-hidden"}`} tabIndex={showPlayerCover?0:-1} aria-hidden={!showPlayerCover} aria-label={playerLoadFailed?tr("Επανάληψη αναπαραγωγής βίντεο","Retry video playback"):tr("Φόρτωση βίντεο","Loading video")} onClick={event=>playerLoadFailed?retryPlayback():handleVideoTap(event)}><img src={`https://i.ytimg.com/vi/${selected.id}/maxresdefault.jpg`} onError={e=>{e.currentTarget.src=`https://i.ytimg.com/vi/${selected.id}/hqdefault.jpg`}} alt=""/>{playerLoadFailed?<span className="gtp-stream-retry"><span>{tr("Η αναπαραγωγή δεν ξεκίνησε","Playback did not start")}</span><strong>{tr("Δοκίμασε ξανά","Try again")}</strong></span>:<span className="cover-loading" aria-hidden="true"><i/><small>{tr("ΦΟΡΤΩΣΗ ΒΙΝΤΕΟ","LOADING VIDEO")}</small></span>}</button>
+                {playerReady&&(playbackPhase==="waiting"||playbackPhase==="blocked")&&<div className="gtp-stream-status" role="status"><span className="gtp-stream-message">{playbackPhase==="waiting"?<><i aria-hidden="true"/>{tr("Φόρτωση βίντεο","Loading video")}</>:tr("Πάτησε για αναπαραγωγή","Tap to play")}</span></div>}
                 {/* The category, title and duration are available outside the video. */}
                 {(isFullscreen||isPseudoFullscreen)&&<div className={`player-seek-ui ${controlsVisible||!isPlaying?"visible":"hidden"}`} onPointerDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}>
                   <span className="player-time-label">{clock(Math.max(0,scrubValue??playhead-state.settings.delay))} / {clock(Math.max(0,seekDuration))}</span>
@@ -1582,7 +1599,7 @@ export default function GreekTubePlayer() {
                 <div className="gtp-row">
                   <div className="gtp-transport" role="group" aria-label="Έλεγχος αναπαραγωγής">
                     <button className="gtp-skip" aria-label="Πίσω 10 δευτερόλεπτα" onClick={()=>skip(-10)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 108-8H8"/><path d="M10 1L7 4l3 3"/><text x="12" y="15.5" fontSize="7" fontWeight="700" fill="currentColor" stroke="none" textAnchor="middle">10</text></svg></button>
-                    <button className="gtp-play" aria-label={isPlaying?tr("Παύση"):tr("Αναπαραγωγή")} onClick={togglePlayback}>{isPlaying?<PauseIcon/>:<PlayIcon/>}</button>
+                    <button className="gtp-play" aria-label={isPlaying||playbackPhase==="waiting"?tr("Παύση","Pause"):tr("Αναπαραγωγή","Play")} onClick={togglePlayback}>{isPlaying||playbackPhase==="waiting"?<PauseIcon/>:<PlayIcon/>}</button>
                     <button className="gtp-skip" aria-label="Μπροστά 10 δευτερόλεπτα" onClick={()=>skip(10)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 11-8-8h4"/><path d="M14 1l3 3-3 3"/><text x="12" y="15.5" fontSize="7" fontWeight="700" fill="currentColor" stroke="none" textAnchor="middle">10</text></svg></button>
                   </div>
                   <div className="gtp-moment-wrap">
