@@ -154,3 +154,5 @@ import { lockPlayerViewport } from "../app/player-orientation.ts";
 assert.match(css,/height:var\(--gt-player-height,100dvh\)/);
 assert.doesNotMatch(read("app/MobileUXFixesEnhancer.tsx"),/iPad\|iPhone\|iPod/);
 console.log("Phone viewport changes, keyboard, rapid turns, scroll restore and listener cleanup passed");
+assert.match(css,/\.pseudo-fullscreen \.custom-fullscreen:not\(#_\)\{color:#fff!important/,"exit icon stays white on a dark video in light mode");
+assert.match(css,/\.pseudo-fullscreen \.player-seek-ui \.player-seek-bar:not\(#_\)\{[^}]*height:44px/);
