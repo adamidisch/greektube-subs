@@ -50,6 +50,12 @@ export function subscribePlayerOrientation(win: Window, onChange:(landscape:bool
 export function lockPlayerViewport(win:Window,host:HTMLElement){
   const {body,documentElement:root}=win.document;
   const {scrollX:left,scrollY:top}=win;
+  // Request edge-to-edge layout only while watching. Keep the existing zoom policy
+  // and restore it before returning to the library or portrait controls.
+  const meta=win.document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  const original=meta?.content;
+  const edge=original?.replace(/,?\s*viewport-fit\s*=\s*[^,;]+/i,"")+", viewport-fit=cover";
+  if(meta&&original)meta.content=edge;
   const savedBody={overflow:body.style.overflow,position:body.style.position,top:body.style.top,
     left:body.style.left,width:body.style.width};
   const savedRoot={overflow:root.style.overflow,overscrollBehavior:root.style.overscrollBehavior};
@@ -76,6 +82,7 @@ export function lockPlayerViewport(win:Window,host:HTMLElement){
     viewport?.removeEventListener("resize",resize);
     if(frame)win.cancelAnimationFrame(frame);
     host.style.removeProperty("--gt-player-height");
+    if(meta&&original&&meta.content===edge)meta.content=original;
     Object.assign(root.style,savedRoot);
     Object.assign(body.style,savedBody);
     win.scrollTo({left,top,behavior:"instant"});
