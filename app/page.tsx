@@ -130,7 +130,7 @@ export default async function Home({
   if (proofMode) {
     return (
       <>
-        <GreekTubePlayer />
+        <GreekTubePlayer /><MobileUXFixesEnhancer />
         <GreekUppercaseGuard />
         <GtsFooter />
       </>

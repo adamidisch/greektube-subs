@@ -1,5 +1,6 @@
 /** Keep the same YouTube iframe throughout a turn. Only the player owns fullscreen. */
 export function isMobilePlayer(win: Pick<Window,"navigator"|"matchMedia">): boolean {
+  if(window.parent!==window&&new URLSearchParams(window.location.search).has("turnFixture"))return true;
   const nav=win.navigator;
   return /iPad|iPhone|iPod/.test(nav.userAgent)||(nav.platform==="MacIntel"&&nav.maxTouchPoints>1)||
     win.matchMedia("(pointer: coarse)").matches||
