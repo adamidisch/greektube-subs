@@ -66,13 +66,6 @@ export default function MobileUXFixesEnhancer(){
       const count=section.querySelector<HTMLElement>(".section-title small");if(count)count.dataset.gtsCount=String(visible);
     };
 
-    const syncVisualViewport=()=>{
-      const viewport=window.visualViewport;
-      const root=document.documentElement;
-      root.style.setProperty("--gts-visual-width",`${viewport?.width||window.innerWidth}px`);
-      root.style.setProperty("--gts-visual-height",`${viewport?.height||window.innerHeight}px`);
-    };
-
     const replayReactFullscreen=(button:HTMLButtonElement)=>{
       fullscreenFallbackBypass=true;
       try{button.click();}finally{fullscreenFallbackBypass=false;}
@@ -80,8 +73,8 @@ export default function MobileUXFixesEnhancer(){
 
     const preferNativeAppleFullscreen=(event:MouseEvent)=>{
       if(fullscreenFallbackBypass)return;
-      const appleTouch=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-      if(!appleTouch)return;
+      const appleTablet=/iPad/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+      if(!appleTablet)return; // Handsets use the same React path for taps and rotation.
       const button=event.target instanceof Element?event.target.closest<HTMLButtonElement>(".gts31-fullscreen,.gtp-fullscreen"):null;
       if(!button)return;
       const fullscreenDocument=document as WebkitFullscreenDocument;
@@ -98,7 +91,6 @@ export default function MobileUXFixesEnhancer(){
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      syncVisualViewport();
 
       Promise.resolve(request()).then(()=>{
         window.clearTimeout(fullscreenProbeTimer);
@@ -109,24 +101,16 @@ export default function MobileUXFixesEnhancer(){
       }).catch(()=>replayReactFullscreen(button));
     };
 
-    const decorate=()=>{raf=0;decorateTranscript();markNextVideos();syncVisualViewport();};
+    const decorate=()=>{raf=0;decorateTranscript();markNextVideos();};
     const schedule=()=>{if(!raf)raf=window.requestAnimationFrame(decorate);};
     schedule();
     const observer=new MutationObserver(schedule);observer.observe(document.body,{childList:true,subtree:true});
     const stopNavigationWatch=watchAppNavigation(schedule);
     const storage=(event:StorageEvent)=>{if(event.key===PERSONAL_CACHE_KEY)schedule();};
     window.addEventListener("storage",storage);
-    window.addEventListener("resize",syncVisualViewport,{passive:true});
-    window.addEventListener("orientationchange",syncVisualViewport,{passive:true});
-    window.visualViewport?.addEventListener("resize",syncVisualViewport,{passive:true});
-    window.visualViewport?.addEventListener("scroll",syncVisualViewport,{passive:true});
     document.addEventListener("click",preferNativeAppleFullscreen,true);
     return()=>{
       observer.disconnect();stopNavigationWatch();window.removeEventListener("storage",storage);
-      window.removeEventListener("resize",syncVisualViewport);
-      window.removeEventListener("orientationchange",syncVisualViewport);
-      window.visualViewport?.removeEventListener("resize",syncVisualViewport);
-      window.visualViewport?.removeEventListener("scroll",syncVisualViewport);
       document.removeEventListener("click",preferNativeAppleFullscreen,true);
       window.clearTimeout(fullscreenProbeTimer);
       if(raf)window.cancelAnimationFrame(raf);
@@ -142,38 +126,15 @@ export default function MobileUXFixesEnhancer(){
     .next-videos .section-title small[data-gts-count]::after{content:attr(data-gts-count);font-size:12px!important}
     /* Use the accessible React label; do not append a second pseudo-element copy. */
 
-    /* v7.9.0 — subtitles float over the image without a card/frame. */
-    .viewer .video-frame .subtitles,
-    .viewer .video-frame:fullscreen .subtitles,
-    .viewer .video-frame:-webkit-full-screen .subtitles,
-    .viewer .video-frame.pseudo-fullscreen .subtitles{
-      padding:2px 4px!important;
-      border:0!important;
-      border-radius:0!important;
-      background:transparent!important;
-      box-shadow:none!important;
-      backdrop-filter:none!important;
-      -webkit-backdrop-filter:none!important;
-      text-shadow:0 1px 2px rgba(0,0,0,.96),0 2px 8px rgba(0,0,0,.92),0 0 2px rgba(0,0,0,.9)!important;
-    }
-
-    /* Native fullscreen is preferred on current Safari. This remains the fallback
-       for browsers that still reject arbitrary-element fullscreen. */
-    .video-frame.pseudo-fullscreen{
-      position:fixed!important;inset:0!important;left:0!important;top:0!important;right:auto!important;bottom:auto!important;
-      width:var(--gts-visual-width,100vw)!important;max-width:none!important;
-      height:var(--gts-visual-height,100dvh)!important;max-height:none!important;
-      margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;
-      aspect-ratio:auto!important;transform:none!important;z-index:2147483000!important;background:#000!important;
+    /* Caption background is user controlled. Portrait has a separate band. */
+    .viewer .video-frame .subtitles{
+      text-shadow:0 1px 2px rgba(0,0,0,.96),0 0 3px rgba(0,0,0,.75)!important;
     }
     .video-frame:fullscreen,.video-frame:-webkit-full-screen{
       width:100vw!important;max-width:none!important;height:100vh!important;height:100dvh!important;max-height:none!important;
       margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;
       aspect-ratio:auto!important;background:#000!important;
     }
-    .sticky-player:has(.video-frame.pseudo-fullscreen),.watch-main:has(.video-frame.pseudo-fullscreen),.watch-layout:has(.video-frame.pseudo-fullscreen),.app-shell.viewer:has(.video-frame.pseudo-fullscreen){overflow:visible!important;transform:none!important;filter:none!important;contain:none!important;clip-path:none!important}
-    .sticky-player:has(.video-frame.pseudo-fullscreen){border:0!important;border-radius:0!important}
-    .video-frame.pseudo-fullscreen>div:first-child,.video-frame.pseudo-fullscreen iframe,
     .video-frame:fullscreen>div:first-child,.video-frame:fullscreen iframe,
     .video-frame:-webkit-full-screen>div:first-child,.video-frame:-webkit-full-screen iframe{
       position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;border:0!important;border-radius:0!important;
@@ -241,10 +202,6 @@ export default function MobileUXFixesEnhancer(){
     }
 
     @media(orientation:landscape) and (max-height:620px){
-      .video-frame.pseudo-fullscreen{
-        width:var(--gts-visual-width,100vw)!important;height:var(--gts-visual-height,100dvh)!important;
-      }
-      .video-frame.pseudo-fullscreen .custom-fullscreen,
       .video-frame:fullscreen .custom-fullscreen,
       .video-frame:-webkit-full-screen .custom-fullscreen{
         right:max(12px,env(safe-area-inset-right))!important;

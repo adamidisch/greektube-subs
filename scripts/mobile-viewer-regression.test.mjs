@@ -86,3 +86,67 @@ assert.match(jsx,/className="app-header watch-header"/);
 console.log("Startup and native player fallback regression checks passed");
 
 assert.match(css,/\.video-frame>\.youtube-player-host iframe:not\(#_\):not\(#__\)\{pointer-events:auto!important\}/,"native iframe must override legacy pointer-events:none");
+
+import { lockPlayerViewport } from "../app/player-orientation.ts";
+{
+  const w=new EventTarget(), visual=new EventTarget(), orientation=new EventTarget();
+  const mq=Object.assign(new EventTarget(),{matches:false});
+  const scheduled=new Map(),frames=new Map();
+  let id=0;
+  Object.assign(w,{
+    navigator:fake.navigator,innerWidth:390,innerHeight:844,
+    visualViewport:visual,screen:{orientation},matchMedia:()=>mq,
+    requestAnimationFrame(fn){frames.set(++id,fn);return id;},
+    cancelAnimationFrame(key){frames.delete(key);},
+    setTimeout(fn){scheduled.set(++id,fn);return id;},
+    clearTimeout(key){scheduled.delete(key);}
+  });
+  const flush=list=>{for(const [key,fn] of list){list.delete(key);fn();}};
+  const turns=[];
+  const stop=subscribePlayerOrientation(w,value=>turns.push(value));
+  Object.assign(visual,{width:390,height:285,scale:1});
+  visual.dispatchEvent(new Event("resize"));
+  assert.deepEqual(turns,[false],"keyboard alone cannot trigger fullscreen");
+  orientation.dispatchEvent(new Event("change"));
+  Object.assign(w,{innerWidth:844,innerHeight:390});
+  flush(frames);
+  assert.deepEqual(turns,[false,true],"stale query at rotation, new viewport at paint");
+  const props=new Map();
+  const host={style:{setProperty:(key,val)=>props.set(key,val),removeProperty:key=>props.delete(key)}};
+  const body={style:{overflow:"auto",position:"",top:"",left:"",width:""}};
+  const root={style:{overflow:"",overscrollBehavior:"auto"}};
+  let restored;
+  Object.assign(w,{document:{body,documentElement:root},scrollX:0,scrollY:132,scrollTo:opts=>{restored=opts;}});
+  const unlock=lockPlayerViewport(w,host);
+  assert.equal(props.size,0,"ignore the previous visual axis");
+  Object.assign(visual,{width:844,height:328});
+  visual.dispatchEvent(new Event("resize"));flush(frames);
+  assert.equal(props.get("--gt-player-height"),"328px");
+  assert.equal(body.style.top,"-132px");
+  visual.height=390;visual.dispatchEvent(new Event("resize"));flush(frames);
+  assert.equal(props.get("--gt-player-height"),"390px");
+  assert.deepEqual(turns,[false,true],"toolbar resize cannot reopen after manual exit");
+  w.dispatchEvent(new Event("orientationchange"));flush(frames);
+  Object.assign(w,{innerWidth:390,innerHeight:844});
+  flush(scheduled);
+  assert.deepEqual(turns,[false,true,false],"late return to portrait even without a resize");
+  unlock();
+  assert.equal(props.size,0);
+  assert.equal(body.style.position,"");
+  assert.equal(root.style.overscrollBehavior,"auto");
+  assert.deepEqual(restored,{left:0,top:132,behavior:"instant"});
+  for(const [innerWidth,innerHeight] of [[812,375],[375,812],[932,430],[430,932]]){
+    Object.assign(w,{innerWidth,innerHeight});
+    w.dispatchEvent(new Event("pageshow"));
+  }
+  assert.deepEqual(turns,[false,true,false,true,false,true,false]);
+  stop();
+  assert.equal(frames.size+scheduled.size,0);
+  Object.assign(w,{innerWidth:844,innerHeight:390});
+  visual.dispatchEvent(new Event("resize"));
+  orientation.dispatchEvent(new Event("change"));
+  assert.equal(turns.length,7);
+}
+assert.match(css,/height:var\(--gt-player-height,100dvh\)/);
+assert.doesNotMatch(read("app/MobileUXFixesEnhancer.tsx"),/iPad\|iPhone\|iPod/);
+console.log("Phone viewport changes, keyboard, rapid turns, scroll restore and listener cleanup passed");
