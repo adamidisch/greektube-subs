@@ -55,19 +55,28 @@ export function subscribePlayerOrientation(win: Window, onChange:(landscape:bool
 
 /** Keep the caption layer and the iframe together. Never fullscreen YouTube alone. */
 export function bindMobileFullscreen(win:Window,host:HTMLElement,expand:(value:boolean)=>void){
-  const doc=win.document;
+  const doc=win.document as Document & {
+    webkitFullscreenElement?:Element|null;
+    webkitExitFullscreen?:()=>Promise<void>|void;
+  };
+  const frame=host as HTMLElement & {webkitRequestFullscreen?:()=>Promise<void>|void};
+  const current=()=>doc.fullscreenElement||doc.webkitFullscreenElement;
   const orientation=win.screen?.orientation;
   let expanded=false,owned=false,pending=false,disposed=false,exiting=false;
-  let attempted=false,initial=true;
+  let attempted=false,initial=true,awaitingWebKit=false;
   const exitNative=async()=>{
-    if(exiting||doc.fullscreenElement!==host)return;
+    if(exiting||current()!==host)return;
     exiting=true;
-    try{await doc.exitFullscreen();}catch{/* The browser may already be leaving fullscreen. */}
+    try{
+      if(doc.fullscreenElement===host)await doc.exitFullscreen();
+      else await doc.webkitExitFullscreen?.();
+    }catch{/* The browser may already be leaving fullscreen. */}
     finally{exiting=false;}
   };
   const changed=()=>{
-    if(doc.fullscreenElement===host){
-      if(!pending&&!owned)return; // A separate tablet control may own the native session.
+    if(current()===host){
+      if(!pending&&!owned&&!awaitingWebKit)return; // A separate tablet control may own the native session.
+      awaitingWebKit=false;
       owned=true;
       if(!expanded||disposed)void exitNative();
     }else if(owned){
@@ -77,16 +86,23 @@ export function bindMobileFullscreen(win:Window,host:HTMLElement,expand:(value:b
       expand(false);
     }
   };
-  const request=async()=>{
-    if(disposed||pending||!expanded||doc.hidden||doc.fullscreenElement||
-      !doc.fullscreenEnabled||!host.requestFullscreen||!host.isConnected)return;
+  const request=async(manual=false)=>{
+    if(disposed||pending||!expanded||doc.hidden||current()||!host.isConnected)return;
     pending=true;
     try{
-      await host.requestFullscreen({navigationUI:"hide"});
-      owned=doc.fullscreenElement===host;
+      if((doc.fullscreenEnabled||(manual&&doc.fullscreenEnabled===undefined))&&typeof host.requestFullscreen==="function"){
+        await host.requestFullscreen({navigationUI:"hide"});
+      }else if(manual&&frame.webkitRequestFullscreen){
+        // Use the original tap, never a delayed replay. WebKit may return void
+        // before reporting the change. Keep the viewport fallback in the meantime.
+        awaitingWebKit=true;
+        await frame.webkitRequestFullscreen();
+      }else return;
+      owned=current()===host;
+      if(owned)awaitingWebKit=false;
       // A quick return to portrait can beat the asynchronous permission result.
       if(disposed||!expanded)await exitNative();
-    }catch{/* The viewport layout is already active if native presentation is denied. */}
+    }catch{awaitingWebKit=false;} // Keep the viewport layout when native presentation is denied.
     finally{pending=false;}
   };
   const onTurn=()=>{
@@ -95,6 +111,7 @@ export function bindMobileFullscreen(win:Window,host:HTMLElement,expand:(value:b
     void request();
   };
   doc.addEventListener("fullscreenchange",changed);
+  doc.addEventListener("webkitfullscreenchange",changed);
   const unsubscribe=subscribePlayerOrientation(win,landscape=>{
     const opening=initial;
     initial=false;
@@ -114,7 +131,7 @@ export function bindMobileFullscreen(win:Window,host:HTMLElement,expand:(value:b
     toggle(){
       expanded=!expanded;
       expand(expanded);
-      if(expanded)void request();
+      if(expanded)void request(true);
       else void exitNative();
     },
     dispose(){
@@ -122,6 +139,7 @@ export function bindMobileFullscreen(win:Window,host:HTMLElement,expand:(value:b
       unsubscribe();
       orientation?.removeEventListener("change",onTurn);
       doc.removeEventListener("fullscreenchange",changed);
+      doc.removeEventListener("webkitfullscreenchange",changed);
       if(owned)void exitNative();
     }
   };

@@ -253,3 +253,79 @@ for(const cancel of ["portrait","dispose"]){
   assert.deepEqual(p.counts(),[0,0],"leave another element's fullscreen session alone");
 }
 console.log("Native rotation, blocked requests, direct landscape, Android Back and late grants passed");
+
+// A tap in portrait is a user gesture. Preserve its native session through the
+// turn, including older WebKit implementations that only report a prefixed event.
+for(const mode of ["supported","webkit","webkit-delayed","unavailable","reject"]){
+  const p=phone(mode);
+  const webkit=mode.startsWith("webkit");
+  let enters=0,leaves=0;
+  if(webkit){
+    p.w.navigator.userAgent="iPhone";
+    delete p.doc.fullscreenEnabled;
+    delete p.doc.exitFullscreen;
+    delete p.frame.requestFullscreen;
+    p.frame.webkitRequestFullscreen=()=>{
+      enters++;
+      const activate=()=>{
+        p.doc.webkitFullscreenElement=p.frame;
+        p.doc.dispatchEvent(new Event("webkitfullscreenchange"));
+      };
+      if(mode==="webkit-delayed")setImmediate(activate);
+      else activate();
+    };
+    p.doc.webkitExitFullscreen=()=>{
+      leaves++;
+      p.doc.webkitFullscreenElement=null;
+      p.doc.dispatchEvent(new Event("webkitfullscreenchange"));
+    };
+  }
+  p.session.toggle();
+  if(webkit)assert.equal(enters,1,"call WebKit synchronously in the tap handler");
+  await settleNative();
+  assert.equal(p.states.at(-1),true);
+  p.turn(true,true);
+  await settleNative();
+  assert.equal(p.states.at(-1),true,"stay expanded on landscape rotation");
+  if(webkit){
+    assert.equal(p.doc.webkitFullscreenElement,p.frame);
+    assert.deepEqual([enters,leaves],[1,0],"rotation must not re-request or drop native presentation");
+  }
+  if(mode==="supported")assert.deepEqual(p.counts(),[1,0]);
+  p.turn(false);
+  await settleNative();
+  assert.equal(p.states.at(-1),false);
+  if(webkit)assert.deepEqual([enters,leaves],[1,1]);
+  if(mode==="supported")assert.deepEqual(p.counts(),[1,1]);
+  p.session.dispose();
+}
+console.log("Tap fullscreen before turning the phone: standard, WebKit and fallback paths passed");
+{
+  const p=phone("unavailable");
+  p.w.navigator.userAgent="iPhone";
+  let calls=0;
+  p.frame.webkitRequestFullscreen=()=>{calls++;throw new Error("Disabled by Safari");};
+  p.session.toggle();
+  p.turn(true);
+  await settleNative();
+  assert.equal(calls,1,"do not replay a failed Safari tap on rotation");
+  assert.equal(p.states.at(-1),true);
+  p.turn(false);
+  assert.equal(p.states.at(-1),false);
+  p.session.dispose();
+}
+{
+  const p=phone("unavailable");
+  delete p.frame.requestFullscreen;
+  p.frame.webkitRequestFullscreen=()=>{
+    p.doc.webkitFullscreenElement=p.frame;
+    p.doc.dispatchEvent(new Event("webkitfullscreenchange"));
+  };
+  p.session.toggle();
+  await settleNative();
+  p.turn(true);
+  p.doc.webkitFullscreenElement=null;
+  p.doc.dispatchEvent(new Event("webkitfullscreenchange"));
+  assert.equal(p.states.at(-1),false,"system exit must clear the expanded layout too");
+  p.session.dispose();
+}
