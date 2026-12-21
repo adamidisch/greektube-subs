@@ -1,7 +1,7 @@
 "use client";
 
 import DetailsSrtImport from "./DetailsSrtImport";
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import AudioTimingCapturePanel from "./AudioTimingCapturePanel";
 import { APP_VERSION } from "./version";
@@ -15,7 +15,7 @@ import { editorialVideoTitle } from "./editorial-video-titles";
 import { canonicalSpeakerForVideo, type CanonicalSpeakerProfile } from "./speaker-catalog";
 import {activeSkipTarget,normalizeSkipRanges,SKIP_RANGES_UPDATED_EVENT,VIDEO_EDITOR_SAVED_EVENT,type SkipRange} from "./skip-ranges";
 import {subtitleLines} from "./subtitle-display";
-import {isMobilePlayer,subscribePlayerOrientation} from "./player-orientation";
+import {bindMobileFullscreen,isMobilePlayer,lockPlayerViewport} from "./player-orientation";
 import {createPlaybackRecovery,type PlaybackPhase} from "./player-playback-recovery";
 import {auditSubtitleEvents,displaySubtitleTrack,legacySubtitleTrack,subtitleEventAt,type SubtitleTrack} from "./subtitle-track";
 import SubtitleTranscript from "./SubtitleTranscript";
@@ -441,11 +441,8 @@ export default function GreekTubePlayer() {
   useEffect(()=>{if(!shareCopied)return;const t=window.setTimeout(()=>setShareCopied(false),2200);return()=>window.clearTimeout(t);},[shareCopied]);
   const [isFullscreen,setIsFullscreen]=useState(false);
   const [isPseudoFullscreen,setIsPseudoFullscreen]=useState(false);
-  const orientationActive=Boolean(selectedId&&captions&&view==="library"&&!loading&&!checkingReady);
-  useEffect(()=>{
-    if(!orientationActive){setIsPseudoFullscreen(false);return;}
-    return subscribePlayerOrientation(window,setIsPseudoFullscreen);
-  },[orientationActive,selectedId]);
+  const orientationActive=Boolean(selectedId&&captions&&view==="library"&&!loading&&!checkingReady&&
+    !speakerBioOpen&&!momentModal&&!editingVideo&&!modal);
   const [isPlaying,setIsPlaying]=useState(false);
   const [playerReady,setPlayerReady]=useState(false);
   const [playbackPhase,setPlaybackPhase]=useState<PlaybackPhase>("idle");
@@ -475,6 +472,14 @@ export default function GreekTubePlayer() {
   const [guideOpen,setGuideOpen]=useState(false);
   const playerHost=useRef<HTMLDivElement>(null);
   const fullscreenHost=useRef<HTMLDivElement>(null);
+  const mobileFullscreen=useRef<ReturnType<typeof bindMobileFullscreen>|null>(null);
+  useLayoutEffect(()=>{
+    const host=fullscreenHost.current;
+    if(!orientationActive||!host||!isMobilePlayer(window)){setIsPseudoFullscreen(false);return;}
+    const session=bindMobileFullscreen(window,host,setIsPseudoFullscreen);
+    mobileFullscreen.current=session;
+    return ()=>{mobileFullscreen.current=null;session.dispose();};
+  },[orientationActive,selectedId]);
   const player=useRef<Player|null>(null);
   const readyCaptionsCache=useRef(new Map<string,Promise<Captions|null>>());
   const playWhenReady=useRef(false);
@@ -705,49 +710,11 @@ export default function GreekTubePlayer() {
     document.addEventListener("webkitfullscreenchange",syncFullscreen);
     return()=>{document.removeEventListener("fullscreenchange",syncFullscreen);document.removeEventListener("webkitfullscreenchange",syncFullscreen);};
   },[]);
-  useEffect(()=>{
-    if(!isPseudoFullscreen)return;
-    const body=document.body;
-    const root=document.documentElement;
-    const scrollX=window.scrollX;
-    const scrollY=window.scrollY;
-    const previous={
-      bodyOverflow:body.style.overflow,
-      bodyPosition:body.style.position,
-      bodyTop:body.style.top,
-      bodyLeft:body.style.left,
-      bodyWidth:body.style.width,
-      rootOverflow:root.style.overflow,
-      rootOverscroll:root.style.overscrollBehavior,
-    };
-    root.style.overflow="hidden";
-    root.style.overscrollBehavior="none";
-    body.style.overflow="hidden";
-    body.style.position="fixed";
-    body.style.top=`-${scrollY}px`;
-    body.style.left=`-${scrollX}px`;
-    body.style.width="100%";
-    return()=>{
-      root.style.overflow=previous.rootOverflow;
-      root.style.overscrollBehavior=previous.rootOverscroll;
-      body.style.overflow=previous.bodyOverflow;
-      body.style.position=previous.bodyPosition;
-      body.style.top=previous.bodyTop;
-      body.style.left=previous.bodyLeft;
-      body.style.width=previous.bodyWidth;
-      window.scrollTo(scrollX,scrollY);
-    };
-  },[isPseudoFullscreen]);
-  useEffect(()=>{
-    if(isPseudoFullscreen)return;
-    // Refresh iOS Safari hit-testing after the fixed pseudo-fullscreen layer
-    // and body scroll lock are removed in the same render cycle.
+  useLayoutEffect(()=>{
     const host=fullscreenHost.current;
-    if(!host)return;
-    void host.offsetHeight;
-    const raf=window.requestAnimationFrame(()=>{void host.offsetHeight;});
-    return()=>window.cancelAnimationFrame(raf);
-  },[isPseudoFullscreen]);
+    if(!host||!isPseudoFullscreen)return;
+    return lockPlayerViewport(window,host);
+  },[isPseudoFullscreen,selectedId]);
   useEffect(()=>{
     if(view!=="settings")return;
     const body=document.body;
@@ -791,7 +758,7 @@ export default function GreekTubePlayer() {
     if(!isPlaying)return()=>window.clearTimeout(reveal);
     controlsTimer.current=setTimeout(()=>setControlsVisible(false),3600);
     return()=>{window.clearTimeout(reveal);if(controlsTimer.current)clearTimeout(controlsTimer.current);};
-  },[isPlaying,selectedId]);
+  },[isPlaying,selectedId,isPseudoFullscreen,isFullscreen]);
   useEffect(()=>{
     if(!mobileMenu&&!subtitleMenuOpen&&!volumeSliderOpen)return;
     const closeFloating=(event:PointerEvent)=>{
@@ -1362,6 +1329,9 @@ export default function GreekTubePlayer() {
     if(clamped===0){target.mute();setIsMuted(true);}else if(isMuted){target.unMute();setIsMuted(false);}
   }
   async function toggleFullscreen(){
+    if(mobileFullscreen.current&&(!isFullscreen||isPseudoFullscreen)){
+      mobileFullscreen.current.toggle();return;
+    }
     if(isPseudoFullscreen){setIsPseudoFullscreen(false);return;}
     const fullscreenDocument=document as Document&{webkitFullscreenElement?:Element;webkitExitFullscreen?:()=>Promise<void>|void};
     if(document.fullscreenElement||fullscreenDocument.webkitFullscreenElement){
@@ -1581,7 +1551,7 @@ export default function GreekTubePlayer() {
               </span>
             </div>
             <div className="sticky-player" onContextMenu={e=>{if((e.target as Element).closest(".subtitles,.gtp-controls"))return;e.preventDefault();beginMoment();}}>
-              <div className={`video-frame ${isPseudoFullscreen?"pseudo-fullscreen":""} ${controlsVisible||!isPlaying?"player-ui-visible":"player-ui-hidden"}`} data-caption-band={state.settings.subtitles&&state.settings.subtitlePosition==="bottom"?(state.settings.subtitleMode==="dual"?"dual":"single"):undefined} ref={fullscreenHost} onPointerMove={()=>revealPlayerUi()} onPointerDown={()=>revealPlayerUi()} onMouseLeave={()=>{if(isPlaying&&controlsTimer.current)controlsTimer.current=setTimeout(()=>setControlsVisible(false),900);}}>
+              <div className={`video-frame ${isPseudoFullscreen?"pseudo-fullscreen":""} ${controlsVisible||!isPlaying?"player-ui-visible":"player-ui-hidden"}`} data-caption-band={state.settings.subtitles&&state.settings.subtitlePosition==="bottom"?(state.settings.subtitleMode==="dual"?"dual":"single"):undefined} ref={fullscreenHost} onPointerMove={()=>revealPlayerUi()} onPointerDown={()=>{revealPlayerUi();if(isFullscreen||isPseudoFullscreen)revealFsExit();}} onMouseLeave={()=>{if(isPlaying&&controlsTimer.current)controlsTimer.current=setTimeout(()=>setControlsVisible(false),900);}}>
                 <div ref={playerHost} className="youtube-player-host"/>
                 <div className="caption-media-spacer" aria-hidden="true"/>
                 <button className={`player-cover ${playerReady||playerLoadFailed?"":"is-loading"} ${showPlayerCover?"is-visible":"is-hidden"}`} tabIndex={showPlayerCover?0:-1} aria-hidden={!showPlayerCover} aria-label={playerLoadFailed?tr("Επανάληψη αναπαραγωγής βίντεο","Retry video playback"):tr("Φόρτωση βίντεο","Loading video")} onClick={event=>playerLoadFailed?retryPlayback():handleVideoTap(event)}><img src={`https://i.ytimg.com/vi/${selected.id}/maxresdefault.jpg`} onError={e=>{e.currentTarget.src=`https://i.ytimg.com/vi/${selected.id}/hqdefault.jpg`}} alt=""/>{playerLoadFailed?<span className="gtp-stream-retry"><span>{tr("Πρόβλημα αναπαραγωγής","Playback issue")}</span><strong>{tr("Δοκίμασε ξανά","Try again")}</strong></span>:<span className="cover-loading" aria-hidden="true"><i/><small>{tr("ΦΟΡΤΩΣΗ ΒΙΝΤΕΟ","LOADING VIDEO")}</small></span>}</button>
