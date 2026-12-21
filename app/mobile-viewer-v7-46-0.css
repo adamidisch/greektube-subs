@@ -304,3 +304,27 @@ html[data-theme="light"] body .viewer.viewer.viewer.viewer.viewer .player-info-c
 
 /* 7.46.6 — native player must receive real touch/click events while paused. */
 html body .viewer.viewer.viewer.viewer.viewer .video-frame>.youtube-player-host iframe:not(#_):not(#__){pointer-events:auto!important}
+
+/* Keep the toolbar stationary. The rail itself remains a hit target even
+   during the fade so the first press after inactivity is never swallowed. */
+@media(min-width:761px) and (hover:hover) and (pointer:fine){
+  html body .viewer.viewer.viewer.viewer.viewer .sticky-player[data-timeline] .gtp-controls .gtp-seek:not(#_):not(#__):not(#___){
+    transition:opacity .15s ease!important;
+  }
+  html body .viewer.viewer.viewer.viewer.viewer .sticky-player:is([data-timeline="active"]:not(:hover),[data-timeline="idle"]) .gtp-controls .gtp-seek:not(#_):not(#__):not(#___):not(:hover):not(:has(:focus-visible)){
+    opacity:0!important;
+  }
+  html body .viewer.viewer.viewer.viewer.viewer .sticky-player[data-timeline] .gtp-seek-track:not(#_){
+    height:34px!important;
+  }
+  html body .viewer.viewer.viewer.viewer.viewer .sticky-player[data-timeline] .gtp-seek-bar{
+    touch-action:none;user-select:none;cursor:pointer;
+  }
+  html body .viewer.viewer.viewer.viewer.viewer .sticky-player[data-timeline] .gtp-seek-bar:is(:hover,:active)::-webkit-slider-runnable-track{height:6px}
+  html body .viewer.viewer.viewer.viewer.viewer .sticky-player[data-timeline] .gtp-seek-bar:is(:hover,:active)::-webkit-slider-thumb{margin-top:-4px}
+  html body .viewer.viewer.viewer.viewer.viewer .sticky-player[data-timeline] .gtp-seek-bar:is(:hover,:active)::-moz-range-track,
+  html body .viewer.viewer.viewer.viewer.viewer .sticky-player[data-timeline] .gtp-seek-bar:is(:hover,:active)::-moz-range-progress{height:6px}
+  @media(prefers-reduced-motion:reduce){
+    html body .viewer.viewer.viewer.viewer.viewer .sticky-player[data-timeline] .gtp-controls .gtp-seek:not(#_):not(#__):not(#___){transition:none!important}
+  }
+}

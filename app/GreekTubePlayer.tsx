@@ -14,6 +14,7 @@ import { latestViewedAt, pickHomeFeaturedVideo, preferredWatchState } from "./ho
 import { editorialVideoTitle } from "./editorial-video-titles";
 import { canonicalSpeakerForVideo, type CanonicalSpeakerProfile } from "./speaker-catalog";
 import {activeSkipTarget,normalizeSkipRanges,SKIP_RANGES_UPDATED_EVENT,VIDEO_EDITOR_SAVED_EVENT,type SkipRange} from "./skip-ranges";
+import {timelineSeconds,timelineDuration} from "./player-timeline";
 import {subtitleLines} from "./subtitle-display";
 import {isMobilePlayer,subscribePlayerOrientation} from "./player-orientation";
 import {createPlaybackRecovery,type PlaybackPhase} from "./player-playback-recovery";
@@ -466,8 +467,8 @@ export default function GreekTubePlayer() {
   const lastKnownTime=useRef(0);
   /** After a seek YouTube keeps reporting the OLD time for a while (always when the target is not buffered yet). Until it catches up we hold the requested time, so the timer and subtitles never jump back. */
   const pendingSeek=useRef<{target:number;at:number;retried:boolean}|null>(null);
-  const scrubbing=useRef(false);
-  const scrubSeekAt=useRef(0);
+  const dragPointer=useRef<number|null>(null);
+  const [mediaDuration,setMediaDuration]=useState(0);
   const [scrubValue,setScrubValue]=useState<number|null>(null);
   const keyboardSeekTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const playerScrollPosition=useRef(0);
@@ -789,7 +790,7 @@ export default function GreekTubePlayer() {
     if(controlsTimer.current)clearTimeout(controlsTimer.current);
     const reveal=window.setTimeout(()=>setControlsVisible(true),0);
     if(!isPlaying)return()=>window.clearTimeout(reveal);
-    controlsTimer.current=setTimeout(()=>setControlsVisible(false),3600);
+    controlsTimer.current=setTimeout(()=>setControlsVisible(false),window.matchMedia("(hover:hover) and (pointer:fine)").matches?2200:3600);
     return()=>{window.clearTimeout(reveal);if(controlsTimer.current)clearTimeout(controlsTimer.current);};
   },[isPlaying,selectedId]);
   useEffect(()=>{
@@ -926,6 +927,7 @@ export default function GreekTubePlayer() {
     disposePlayer();
     recovery.reset();setPlayerReady(false);setIsPlaying(false);setPlayhead(0);setActive(-1);
     pendingPlayerStart.current=start??video.lastPosition??0;
+    dragPointer.current=null;setScrubValue(null);setSeekPreview(null);setMediaDuration(0);
     lastKnownTime.current=pendingPlayerStart.current;pendingSeek.current=null;
     setSelectedId(video.id); setLinkUnavailable(false); setView("library"); setSpeakerBioOpen(false); setError(""); setLoadingDescription(video.description||tr("Ετοιμάζουμε την ελληνική περιγραφή του βίντεο.")); setLoadingPoints(knownPoints); setTranscriptOpen(showTranscript); setProcessingTelemetry(null); lastTelemetryUpdatedAt.current=null;
     const proofQuery=proofVersionRef.current==="v81"?ALIGNMENT_V81_PROOF_QUERY_VALUE:ALIGNMENT_PROOF_QUERY_VALUE;
@@ -1113,6 +1115,7 @@ export default function GreekTubePlayer() {
           if(!valid())return;
           if(playerReadyTimer.current)clearTimeout(playerReadyTimer.current);
           recovery.reset();setPlayerReady(true);
+          const length=target.getDuration();if(length>0)setMediaDuration(length);
           disableYouTubeCaptions(target);window.setTimeout(()=>{if(valid())disableYouTubeCaptions(target)},350);
           target.setVolume(playerVolumeFromUi(volume));if(isMuted)target.mute();
           target.setPlaybackRate(pendingShareSpeed.current??state.settings.speed);pendingShareSpeed.current=null;
@@ -1121,7 +1124,7 @@ export default function GreekTubePlayer() {
           if(state.settings.autoplay||playWhenReady.current){playWhenReady.current=false;requestPlayback(target);}
         },
         onApiChange:({target}:{target:Player})=>{if(valid())disableYouTubeCaptions(target)},
-        onStateChange:({target,data}:{target:Player;data:number})=>{if(!valid())return;disableYouTubeCaptions(target);recovery.observe(data);setIsPlaying(data===1);if(data===1&&!started){started=true;const actual=target.getCurrentTime();if(start>1&&pendingPlayerStart.current===start&&Number.isFinite(actual)&&Math.abs(actual-start)>1.5){target.seekTo(start,true);lastKnownTime.current=start;pendingSeek.current={target:start,at:performance.now(),retried:false};}}},
+        onStateChange:({target,data}:{target:Player;data:number})=>{if(!valid())return;disableYouTubeCaptions(target);recovery.observe(data);setIsPlaying(data===1);if(data===1&&target.getDuration()>0)setMediaDuration(target.getDuration());if(data===1&&!started){started=true;const actual=target.getCurrentTime();if(start>1&&pendingPlayerStart.current===start&&Number.isFinite(actual)&&Math.abs(actual-start)>1.5){target.seekTo(start,true);lastKnownTime.current=start;pendingSeek.current={target:start,at:performance.now(),retried:false};}}},
         onAutoplayBlocked:()=>{if(valid()){recovery.blocked();setIsPlaying(false);}},
         onError:()=>{if(!valid())return;if(playerReadyTimer.current)clearTimeout(playerReadyTimer.current);fail();},
         onPlaybackRateChange:({data}:{data:number})=>{if(valid()&&isAllowedShareSpeed(data))setState(current=>({...current,settings:{...current.settings,speed:data}}));}
@@ -1146,7 +1149,7 @@ export default function GreekTubePlayer() {
     return target&&typeof target.getCurrentTime==="function"&&typeof target.getDuration==="function"?target:null;
   }
   useEffect(()=>{
-    if(!selectedId||!playerReady)return;
+    if(!selectedId||!playerReady||!selected?.skipRanges?.length)return;
     lastSkipJump.current=null;
     const selectedDuration=selected?.duration||0;
     const timer=window.setInterval(()=>{
@@ -1154,6 +1157,7 @@ export default function GreekTubePlayer() {
       const rawNow=target.getCurrentTime();if(!Number.isFinite(rawNow))return;
       const now=resolveSeekTime(target,rawNow);
       const duration=target.getDuration()||selectedDuration;
+      if(dragPointer.current!==null)return;
       const skipTarget=activeSkipTarget(selected?.skipRanges,now,duration);
       if(skipTarget===null)return;
       const recent=lastSkipJump.current;
@@ -1167,7 +1171,7 @@ export default function GreekTubePlayer() {
     },100);
     return()=>window.clearInterval(timer);
   },[selectedId,playerReady,selected?.skipRanges,selected?.duration,state.settings.delay]);
-  useEffect(()=>{if(!captions||!selectedId)return;lastProgressSave.current=0;pendingSeek.current=null;const selectedDuration=selected?.duration||0;const timer=window.setInterval(()=>{const target=currentPlayer();if(!target)return;const rawNow=target.getCurrentTime();if(!Number.isFinite(rawNow))return;const now=resolveSeekTime(target,rawNow);if(now>0.25||lastKnownTime.current<2)lastKnownTime.current=now;if(keyboardSeekTarget.current===null)setPlayhead(lastKnownTime.current+state.settings.delay);const nextActive=activeIndex(captions.cues,now+state.settings.delay);if(nextActive!==activeRef.current){activeRef.current=nextActive;setActive(nextActive);}const duration=target.getDuration()||selectedDuration;if(duration>0&&now-lastProgressSave.current>=5){lastProgressSave.current=now;patchVideo(selectedId,{lastPosition:now,duration,progress:Math.min(100,(now/duration)*100)});}},250);return()=>clearInterval(timer);},[captions,selectedId,state.settings.delay,selected?.duration]);
+  useEffect(()=>{if(!captions||!selectedId)return;lastProgressSave.current=0;const selectedDuration=selected?.duration||0;const timer=window.setInterval(()=>{const target=currentPlayer();if(!target)return;const rawNow=target.getCurrentTime();if(!Number.isFinite(rawNow))return;const now=resolveSeekTime(target,rawNow);if(now>0.25||lastKnownTime.current<2)lastKnownTime.current=now;if(keyboardSeekTarget.current===null)setPlayhead(lastKnownTime.current+state.settings.delay);const nextActive=activeIndex(captions.cues,now+state.settings.delay);if(nextActive!==activeRef.current){activeRef.current=nextActive;setActive(nextActive);}const duration=target.getDuration()||selectedDuration;if(duration>0&&Math.abs(now-lastProgressSave.current)>=5&&dragPointer.current===null&&!pendingSeek.current){lastProgressSave.current=now;patchVideo(selectedId,{lastPosition:now,duration,progress:Math.min(100,(now/duration)*100)});}},250);return()=>clearInterval(timer);},[captions,selectedId,state.settings.delay,selected?.duration]);
   useEffect(()=>{
     if(!transcriptOpen||!state.settings.autoScroll||!transcript.current||!captions)return;
     const currentTime=currentPlayer()?reliableTime():null;
@@ -1297,13 +1301,21 @@ export default function GreekTubePlayer() {
   function revealPlayerUi(){
     setControlsVisible(true);
     if(controlsTimer.current)clearTimeout(controlsTimer.current);
-    if(isPlaying)controlsTimer.current=setTimeout(()=>setControlsVisible(false),3600);
+    if(isPlaying)controlsTimer.current=setTimeout(()=>setControlsVisible(false),window.matchMedia("(hover:hover) and (pointer:fine)").matches?2200:3600);
   }
-  function updateSeekPreview(event:React.PointerEvent<HTMLInputElement>,duration:number){
-    if(duration<=0)return;
+  function pointerTime(event:React.PointerEvent<HTMLInputElement>,duration:number){
     const rect=event.currentTarget.getBoundingClientRect();
-    const ratio=Math.max(0,Math.min(1,(event.clientX-rect.left)/Math.max(1,rect.width)));
-    setSeekPreview(ratio*duration);
+    return timelineSeconds(event.clientX,rect.left,rect.width,duration);
+  }
+  function finishDrag(pointerId:number,value:number|null){
+    if(dragPointer.current!==pointerId)return;
+    dragPointer.current=null;
+    setScrubValue(null);setSeekPreview(null);
+    if(value!==null){
+      if(keyboardSeekTimer.current)clearTimeout(keyboardSeekTimer.current);
+      keyboardSeekTarget.current=null;
+      seekPlayer(value);
+    }
     revealPlayerUi();
   }
   function requestPlayback(target:Player){
@@ -1454,17 +1466,42 @@ export default function GreekTubePlayer() {
     const preparingGuide=loadingGuide(loadingPoints);
     const nextVideos=state.videos.filter(video=>video.id!==selected.id&&video.progress<WATCHED_THRESHOLD).sort((a,b)=>b.addedAt.localeCompare(a.addedAt)).slice(0,4);
     const showPlayerCover=!playerReady||playerLoadFailed;
-    const seekDuration=Math.max(selected.duration||0,captions?.duration||0);
+    const seekDuration=timelineDuration(mediaDuration,selected.duration||0,captions?.duration||0);
     const detailsVideo=selected;
     const seekNow=Math.max(0,scrubValue??playhead-state.settings.delay);
     const seekChapterIndex=guideItems.reduce((found,item,index)=>item.time<=seekNow+0.5?index:found,-1);
     const seekChapter=seekChapterIndex>=0?guideItems[seekChapterIndex]:null;
-    const seekBar=(<input className="player-seek-bar gtp-seek-bar" type="range" min={0} max={Math.max(1,seekDuration)} step="0.1" value={Math.min(scrubValue??Math.max(0,playhead-state.settings.delay),Math.max(1,seekDuration))} disabled={seekDuration<=0} aria-label="Μετακίνηση στο βίντεο" aria-valuetext={clock(Math.max(0,(scrubValue??playhead-state.settings.delay)))} style={{"--seek-progress":`${seekDuration>0?Math.min(100,((scrubValue??Math.max(0,playhead-state.settings.delay))/seekDuration)*100):0}%`} as CSSProperties} onPointerDown={event=>{event.stopPropagation();scrubbing.current=true;try{event.currentTarget.setPointerCapture(event.pointerId)}catch{}updateSeekPreview(event,seekDuration);}} onPointerMove={event=>updateSeekPreview(event,seekDuration)} onPointerUp={event=>{const value=Number(event.currentTarget.value);scrubbing.current=false;setScrubValue(null);setSeekPreview(null);seekPlayer(value);}} onPointerCancel={()=>{scrubbing.current=false;setScrubValue(null);setSeekPreview(null);}} onLostPointerCapture={()=>{if(scrubbing.current){scrubbing.current=false;setScrubValue(null);setSeekPreview(null);}}} onBlur={()=>{if(scrubbing.current){scrubbing.current=false;setScrubValue(null);}}} onPointerLeave={()=>{if(!scrubbing.current)setSeekPreview(null)}} onKeyDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()} onChange={event=>{const value=Number(event.currentTarget.value);if(!scrubbing.current){seekPlayer(value);return;}setScrubValue(value);const now=performance.now();if(now-scrubSeekAt.current>180){scrubSeekAt.current=now;currentPlayer()?.seekTo(value,false);}}}/>);
+    const seekBar=(<input className="player-seek-bar gtp-seek-bar" type="range" min={0} max={Math.max(1,seekDuration)} step="0.1"
+      value={Math.min(seekNow,Math.max(1,seekDuration))} disabled={seekDuration<=0}
+      aria-label="Μετακίνηση στο βίντεο" aria-valuetext={clock(seekNow)}
+      style={{"--seek-progress":`${seekDuration>0?Math.min(100,seekNow/seekDuration*100):0}%`} as CSSProperties}
+      onPointerDown={event=>{
+        if(event.button!==0||!event.isPrimary||dragPointer.current!==null)return;
+        const value=pointerTime(event,seekDuration);if(value===null)return;
+        event.stopPropagation();
+        try{event.currentTarget.setPointerCapture(event.pointerId);}catch{return;}
+        event.preventDefault();
+        dragPointer.current=event.pointerId;setScrubValue(value);setSeekPreview(value);revealPlayerUi();
+      }}
+      onPointerMove={event=>{
+        if(!event.isPrimary||dragPointer.current!==null&&dragPointer.current!==event.pointerId)return;
+        const value=pointerTime(event,seekDuration);
+        setSeekPreview(value);
+        if(dragPointer.current===event.pointerId)setScrubValue(value);
+      }}
+      onPointerUp={event=>finishDrag(event.pointerId,pointerTime(event,seekDuration))}
+      onPointerCancel={event=>finishDrag(event.pointerId,null)}
+      onLostPointerCapture={event=>finishDrag(event.pointerId,null)}
+      onBlur={()=>{if(dragPointer.current!==null)finishDrag(dragPointer.current,null);}}
+      onPointerLeave={()=>{if(dragPointer.current===null)setSeekPreview(null);}}
+      onKeyDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}
+      onChange={event=>{if(dragPointer.current===null)seekPlayer(Number(event.currentTarget.value));}}
+    />);
     const seekCard=(
       <div className="gtp-seek">
         <div className="gtp-seek-track">
           {seekDuration>0&&guideItems.map((item,index)=>item.time>1&&item.time<seekDuration?<i key={`c${index}`} className="gtp-tick" style={{left:`${(item.time/seekDuration)*100}%`}} aria-hidden="true"/>:null)}
-          {seekPreview!==null&&seekDuration>0&&<output className="gtp-seek-preview" style={{left:`${Math.min(100,Math.max(0,(seekPreview/seekDuration)*100))}%`}}>{clock(seekPreview)}</output>}
+          {seekPreview!==null&&seekDuration>0&&<output className="gtp-seek-preview" style={{left:`clamp(38px, ${Math.min(100,Math.max(0,(seekPreview/seekDuration)*100))}%, 100% - 38px)`}}>{clock(seekPreview)}</output>}
           {seekBar}
           {seekDuration>0&&moments.map(m=><button type="button" key={m.id} className="gtp-pin" style={{left:`${Math.min(100,Math.max(0,(m.time/seekDuration)*100))}%`}} aria-label={`${tr("Αποθηκευμένη στιγμή")} ${clock(m.time)}`} onClick={()=>seek(m.time)}><svg viewBox="0 0 10 14" aria-hidden="true"><path d="M0 0h10v14L5 10 0 14z" fill="currentColor"/></svg></button>)}
         </div>
@@ -1580,14 +1617,17 @@ export default function GreekTubePlayer() {
                 <button type="button" aria-label={selected.favorite?tr("Αφαίρεση από τα αγαπημένα"):tr("Προσθήκη στα αγαπημένα")} className={selected.favorite?"active":""} aria-pressed={selected.favorite} onClick={()=>patchVideo(selected.id,{favorite:!selected.favorite})}><svg viewBox="0 0 24 24" fill={selected.favorite?"currentColor":"none"} stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.6l-1-1a5.5 5.5 0 00-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 000-7.8z"/></svg></button>
               </span>
             </div>
-            <div className="sticky-player" onContextMenu={e=>{if((e.target as Element).closest(".subtitles,.gtp-controls"))return;e.preventDefault();beginMoment();}}>
-              <div className={`video-frame ${isPseudoFullscreen?"pseudo-fullscreen":""} ${controlsVisible||!isPlaying?"player-ui-visible":"player-ui-hidden"}`} data-caption-band={state.settings.subtitles&&state.settings.subtitlePosition==="bottom"?(state.settings.subtitleMode==="dual"?"dual":"single"):undefined} ref={fullscreenHost} onPointerMove={()=>revealPlayerUi()} onPointerDown={()=>revealPlayerUi()} onMouseLeave={()=>{if(isPlaying&&controlsTimer.current)controlsTimer.current=setTimeout(()=>setControlsVisible(false),900);}}>
+            <div className="sticky-player" data-timeline={scrubValue!==null?"dragging":!isPlaying?"paused":controlsVisible?"active":"idle"}
+              onPointerMove={event=>{if(event.pointerType==="mouse")revealPlayerUi();}}
+              onPointerLeave={event=>{if(event.pointerType==="mouse"&&isPlaying&&dragPointer.current===null){if(controlsTimer.current)clearTimeout(controlsTimer.current);setControlsVisible(false);setSeekPreview(null);}}}
+              onContextMenu={e=>{if((e.target as Element).closest(".subtitles,.gtp-controls"))return;e.preventDefault();beginMoment();}}>
+              <div className={`video-frame ${isPseudoFullscreen?"pseudo-fullscreen":""} ${controlsVisible||!isPlaying?"player-ui-visible":"player-ui-hidden"}`} data-caption-band={state.settings.subtitles&&state.settings.subtitlePosition==="bottom"?(state.settings.subtitleMode==="dual"?"dual":"single"):undefined} ref={fullscreenHost} onPointerMove={event=>{if(event.pointerType!=="mouse")revealPlayerUi();}} onPointerDown={()=>revealPlayerUi()}>
                 <div ref={playerHost} className="youtube-player-host"/>
                 <div className="caption-media-spacer" aria-hidden="true"/>
                 <button className={`player-cover ${playerReady||playerLoadFailed?"":"is-loading"} ${showPlayerCover?"is-visible":"is-hidden"}`} tabIndex={showPlayerCover?0:-1} aria-hidden={!showPlayerCover} aria-label={playerLoadFailed?tr("Επανάληψη αναπαραγωγής βίντεο","Retry video playback"):tr("Φόρτωση βίντεο","Loading video")} onClick={event=>playerLoadFailed?retryPlayback():handleVideoTap(event)}><img src={`https://i.ytimg.com/vi/${selected.id}/maxresdefault.jpg`} onError={e=>{e.currentTarget.src=`https://i.ytimg.com/vi/${selected.id}/hqdefault.jpg`}} alt=""/>{playerLoadFailed?<span className="gtp-stream-retry"><span>{tr("Πρόβλημα αναπαραγωγής","Playback issue")}</span><strong>{tr("Δοκίμασε ξανά","Try again")}</strong></span>:<span className="cover-loading" aria-hidden="true"><i/><small>{tr("ΦΟΡΤΩΣΗ ΒΙΝΤΕΟ","LOADING VIDEO")}</small></span>}</button>
                 {playerReady&&playbackPhase==="waiting"&&<div className="gtp-stream-status" role="status"><span className="gtp-stream-message"><i aria-hidden="true"/>{tr("Φόρτωση βίντεο","Loading video")}</span></div>}
                 {/* The category, title and duration are available outside the video. */}
-                {(isFullscreen||isPseudoFullscreen)&&<div className={`player-seek-ui ${controlsVisible||!isPlaying?"visible":"hidden"}`} onPointerDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}>
+                {(isFullscreen||isPseudoFullscreen)&&<div className={`player-seek-ui ${controlsVisible||!isPlaying||scrubValue!==null?"visible":"hidden"}`} onPointerDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}>
                   <span className="player-time-label">{clock(Math.max(0,scrubValue??playhead-state.settings.delay))} / {clock(Math.max(0,seekDuration))}</span>
                   {seekPreview!==null&&seekDuration>0&&<output className="seek-preview" style={{"--seek-preview-position":`${Math.min(100,Math.max(0,(seekPreview/seekDuration)*100))}%`} as CSSProperties}>{clock(seekPreview)}</output>}
                   {seekBar}
