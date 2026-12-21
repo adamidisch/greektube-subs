@@ -1130,6 +1130,26 @@ export default function GreekTubePlayer() {
         onPlaybackRateChange:({data}:{data:number})=>{if(valid()&&isAllowedShareSpeed(data))setState(current=>({...current,settings:{...current.settings,speed:data}}));}
       }});
     };
+    if(isAlignmentProofRequest(location.search)){
+      class TestDeck {
+        state=2;time=start;speed=1;stamp=performance.now();seeks=0;
+        events:{onReady:(arg:{target:Player})=>void;onStateChange:(arg:{target:Player;data:number})=>void};
+        constructor(public element:HTMLElement,options:Record<string,unknown>){
+          this.events=options.events as TestDeck["events"];
+          element.style.cssText="height:100%;width:100%;background:#10233a;color:white;display:grid;place-items:center";
+          this.show();window.setTimeout(()=>this.events.onReady({target:this}),10);
+        }
+        show(){this.element.textContent="QA · "+this.seeks+" seeks · "+this.time.toFixed(2)+"s";}
+        destroy(){}getDuration(){return 1246;}getPlayerState(){return this.state;}
+        getCurrentTime(){return this.time+(this.state===1?(performance.now()-this.stamp)/1000*this.speed:0)}
+        playVideo(){this.time=this.getCurrentTime();this.stamp=performance.now();this.state=1;this.events.onStateChange({target:this,data:1})}
+        pauseVideo(){this.time=this.getCurrentTime();this.state=2;this.events.onStateChange({target:this,data:2})}
+        seekTo(t:number){this.time=t;this.stamp=performance.now();this.seeks++;this.show()}
+        setPlaybackRate(rate:number){this.speed=rate}getPlaybackRate(){return this.speed}
+        getOptions(){return []}unloadModule(){}setVolume(){}getVolume(){return 88}mute(){}unMute(){}isMuted(){return false}
+      }
+      window.YT={Player:TestDeck};
+    }
     if(window.YT?.Player){create();return;}
     let script=document.querySelector<HTMLScriptElement>('script[src="https://www.youtube.com/iframe_api"]');
     if(!script){script=document.createElement("script");script.src="https://www.youtube.com/iframe_api";script.async=true;document.head.appendChild(script);}
