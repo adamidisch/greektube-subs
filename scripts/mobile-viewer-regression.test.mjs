@@ -13,7 +13,7 @@ assert.deepEqual(validateMomentDraft({note:"Μια σημείωση.",tags:["ύ�
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 const jsx=read("app/GreekTubePlayer.tsx"),draft=read("app/MomentDraftFields.tsx"),css=read("app/mobile-viewer-v7-46-0.css"),route=read("app/api/moment-draft/route.ts");
 assert.match(jsx,/linkPending&&!selected/);
-assert.match(jsx,/subscribePlayerOrientation\(window,setIsPseudoFullscreen\)/);
+assert.match(jsx,/bindMobileFullscreen\(window,host,setIsPseudoFullscreen\)/);
 assert.doesNotMatch(jsx,/className="player-cover-badges"/);
 assert.match(css,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 assert.match(jsx,/className="gtp-share-label"/);
@@ -156,3 +156,100 @@ assert.doesNotMatch(read("app/MobileUXFixesEnhancer.tsx"),/iPad\|iPhone\|iPod/);
 console.log("Phone viewport changes, keyboard, rapid turns, scroll restore and listener cleanup passed");
 assert.match(css,/\.pseudo-fullscreen \.custom-fullscreen:not\(#_\)\{color:#fff!important/,"exit icon stays white on a dark video in light mode");
 assert.match(css,/\.pseudo-fullscreen \.player-seek-ui \.player-seek-bar:not\(#_\)\{[^}]*height:44px/);
+
+import {bindMobileFullscreen} from "../app/player-orientation.ts";
+function phone(mode="supported",initial="portrait-primary"){
+  const w=new EventTarget(),axis=new EventTarget(),doc=new EventTarget(),mq=new EventTarget();
+  let requests=0,exits=0,grant;
+  const states=[];
+  const setSize=landscape=>Object.assign(w,landscape?{innerWidth:844,innerHeight:390}:{innerWidth:390,innerHeight:844});
+  setSize(initial.startsWith("landscape"));
+  axis.type=initial;
+  mq.matches=true;
+  Object.assign(w,{screen:{orientation:axis},document:doc,matchMedia:()=>mq,
+    navigator:{userAgent:mode==="unavailable"?"iPhone":"Android Mobile",maxTouchPoints:5,userActivation:{isActive:false}}});
+  const native=element=>{doc.fullscreenElement=element;doc.dispatchEvent(new Event("fullscreenchange"));};
+  doc.fullscreenEnabled=mode!=="unavailable";
+  doc.exitFullscreen=async()=>{exits++;native(null);};
+  const frame={isConnected:true,requestFullscreen:async options=>{
+    requests++;
+    assert.equal(options.navigationUI,"hide");
+    if(mode==="reject")throw new Error("Permission denied");
+    if(mode==="late")await new Promise(resolve=>{grant=resolve;});
+    native(frame);
+  }};
+  const session=bindMobileFullscreen(w,frame,value=>states.push(value));
+  const turn=(landscape,resizeFirst=false)=>{
+    if(resizeFirst){setSize(landscape);w.dispatchEvent(new Event("resize"));}
+    axis.type=landscape?"landscape-primary":"portrait-primary";
+    axis.dispatchEvent(new Event("change"));
+    setSize(landscape);
+    w.dispatchEvent(new Event("resize"));
+  };
+  return {states,session,turn,w,native,doc,frame,grant:()=>grant(),counts:()=>[requests,exits]};
+}
+const settleNative=()=>new Promise(resolve=>setImmediate(resolve));
+for(const mode of ["supported","reject","unavailable"]){
+  const p=phone(mode);
+  p.w.innerHeight=260;
+  p.w.dispatchEvent(new Event("resize"));
+  assert.deepEqual(p.states,[false],"portrait keyboard resize must not start native fullscreen");
+  p.turn(true,true);
+  await settleNative();
+  assert.equal(p.states.at(-1),true,mode+" retains the complete frame including captions");
+  assert.equal(p.doc.fullscreenElement,mode==="supported"?p.frame:undefined);
+  p.w.dispatchEvent(new Event("resize"));
+  p.w.screen.orientation.dispatchEvent(new Event("change"));
+  assert.deepEqual(p.counts(),[mode==="unavailable"?0:1,0],"no retries on toolbar or duplicate events");
+  p.turn(false);
+  await settleNative();
+  assert.equal(p.states.at(-1),false);
+  assert.deepEqual(p.counts(),[mode==="unavailable"?0:1,mode==="supported"?1:0]);
+  p.session.dispose();
+  p.turn(true);
+  assert.equal(p.states.at(-1),false);
+}
+{
+  const p=phone();
+  p.turn(true);
+  await settleNative();
+  p.native(null); // Android Back
+  p.w.dispatchEvent(new Event("resize"));
+  assert.equal(p.states.at(-1),false);
+  p.turn(false);p.turn(true);
+  await settleNative();
+  assert.deepEqual(p.counts(),[2,0]);
+  p.session.toggle();
+  await settleNative();
+  assert.equal(p.states.at(-1),false);
+  assert.deepEqual(p.counts(),[2,1]);
+  p.session.dispose();
+}
+for(const cancel of ["portrait","dispose"]){
+  const p=phone("late");
+  p.turn(true);
+  if(cancel==="portrait")p.turn(false);else p.session.dispose();
+  p.grant();
+  await settleNative();
+  assert.deepEqual(p.counts(),[1,1],"late grant must be released after "+cancel);
+  assert.equal(p.doc.fullscreenElement,null);
+  if(cancel==="portrait")p.session.dispose();
+}
+{
+  const p=phone("supported","landscape-primary");
+  assert.deepEqual(p.states,[true],"direct landscape visit fills available space");
+  p.session.toggle();
+  p.session.toggle();
+  await settleNative();
+  assert.equal(p.doc.fullscreenElement,p.frame,"explicit button requests native fullscreen");
+  p.session.dispose();
+  assert.deepEqual(p.counts(),[1,1]);
+}
+{
+  const p=phone();
+  const other={};
+  p.native(other);p.turn(true);p.turn(false);p.session.dispose();
+  assert.equal(p.doc.fullscreenElement,other);
+  assert.deepEqual(p.counts(),[0,0],"leave another element's fullscreen session alone");
+}
+console.log("Native rotation, blocked requests, direct landscape, Android Back and late grants passed");

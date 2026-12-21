@@ -17,7 +17,14 @@ export function subscribePlayerOrientation(win: Window, onChange:(landscape:bool
     // Safari can deliver the orientation notification before it updates the media query.
     // The visual viewport alone also shrinks when the keyboard opens.
     const {innerWidth:w,innerHeight:h}=win;
-    const next=w>0&&h>0?w>h&&h<=620:landscape.matches;
+    // On phones the screen supplies the new axis even before the viewport settles.
+    // A soft keyboard or collapsing toolbar alone must not count as a physical turn.
+    const axis=screenOrientation?.type;
+    const handset=/iPhone|iPod|Android.*Mobile/i.test(win.navigator.userAgent);
+    let next=w>0&&h>0?w>h&&h<=620:landscape.matches;
+    if(handset&&axis&&Math.min(w,h)>0&&Math.min(w,h)<=620){
+      next=axis.startsWith("landscape");
+    }
     if(next===previous)return;
     previous=next;
     onChange(next);
@@ -43,6 +50,80 @@ export function subscribePlayerOrientation(win: Window, onChange:(landscape:bool
     for(const [target,event] of sources)target?.removeEventListener(event,refresh);
     if(frame!==undefined)win.cancelAnimationFrame(frame);
     if(settle!==undefined)win.clearTimeout(settle);
+  };
+}
+
+/** Keep the caption layer and the iframe together. Never fullscreen YouTube alone. */
+export function bindMobileFullscreen(win:Window,host:HTMLElement,expand:(value:boolean)=>void){
+  const doc=win.document;
+  const orientation=win.screen?.orientation;
+  let expanded=false,owned=false,pending=false,disposed=false,exiting=false;
+  let attempted=false,initial=true;
+  const exitNative=async()=>{
+    if(exiting||doc.fullscreenElement!==host)return;
+    exiting=true;
+    try{await doc.exitFullscreen();}catch{/* The browser may already be leaving fullscreen. */}
+    finally{exiting=false;}
+  };
+  const changed=()=>{
+    if(doc.fullscreenElement===host){
+      if(!pending&&!owned)return; // A separate tablet control may own the native session.
+      owned=true;
+      if(!expanded||disposed)void exitNative();
+    }else if(owned){
+      // Android Back or the system exit gesture must win until the next turn.
+      owned=false;
+      expanded=false;
+      expand(false);
+    }
+  };
+  const request=async()=>{
+    if(disposed||pending||!expanded||doc.hidden||doc.fullscreenElement||
+      !doc.fullscreenEnabled||!host.requestFullscreen||!host.isConnected)return;
+    pending=true;
+    try{
+      await host.requestFullscreen({navigationUI:"hide"});
+      owned=doc.fullscreenElement===host;
+      // A quick return to portrait can beat the asynchronous permission result.
+      if(disposed||!expanded)await exitNative();
+    }catch{/* The viewport layout is already active if native presentation is denied. */}
+    finally{pending=false;}
+  };
+  const onTurn=()=>{
+    if(!expanded||attempted)return;
+    attempted=true;
+    void request();
+  };
+  doc.addEventListener("fullscreenchange",changed);
+  const unsubscribe=subscribePlayerOrientation(win,landscape=>{
+    const opening=initial;
+    initial=false;
+    expanded=landscape;
+    expand(landscape);
+    if(!landscape){
+      attempted=false;
+      void exitNative();
+    }else if((!opening&&!orientation?.type)||(opening&&win.navigator.userActivation?.isActive)){
+      onTurn();
+    }
+  });
+  // Some browsers only allow the request inside the screen change event itself.
+  // The orientation subscription above runs first, even if resize arrived earlier.
+  orientation?.addEventListener("change",onTurn);
+  return {
+    toggle(){
+      expanded=!expanded;
+      expand(expanded);
+      if(expanded)void request();
+      else void exitNative();
+    },
+    dispose(){
+      disposed=true;
+      unsubscribe();
+      orientation?.removeEventListener("change",onTurn);
+      doc.removeEventListener("fullscreenchange",changed);
+      if(owned)void exitNative();
+    }
   };
 }
 
