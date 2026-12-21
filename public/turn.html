@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><title>GreekTube · Rotation QA</title><style>body{background:#20202a;color:white;font:14px system-ui}iframe{display:block;border:0;margin:6px auto}button{padding:10px}output{margin-left:10px}</style>
-<button onclick="size(390,844)">Portrait</button><button onclick="size(844,390)">Landscape</button><button onclick="size(667,320)">Small</button><button onclick="size(1180,800)">Desktop</button><button onclick="theme()">Theme</button><button onclick="audit()">Audit</button>
-<output></output><iframe id="phone" width="390" height="844" src="/?video=D2RjneeG_xA&proof=alignment-v8-full&t=26&turnFixture=1"></iframe><script>
+<button onclick="size(390,844)">Portrait</button><button onclick="size(844,390)">Landscape</button><button onclick="size(667,320)">Small</button><button onclick="size(768,960)">Tablet</button><button onclick="size(1180,800)">Desktop</button><button onclick="theme()">Theme</button><button onclick="audit()">Audit</button>
+<output></output><iframe allowfullscreen id="phone" width="390" height="844" src="/?video=D2RjneeG_xA&proof=alignment-v8-full&t=26&turnFixture=1"></iframe><script>
 const f=document.querySelector('iframe'),out=document.querySelector('output'); let previous;
 function size(w,h){f.width=w;f.height=h;setTimeout(measure,450)}
 function theme(){let d=f.contentDocument.documentElement;d.dataset.theme=d.dataset.theme=="light"?"dark":"light";measure()}

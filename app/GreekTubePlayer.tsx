@@ -15,7 +15,7 @@ import { editorialVideoTitle } from "./editorial-video-titles";
 import { canonicalSpeakerForVideo, type CanonicalSpeakerProfile } from "./speaker-catalog";
 import {activeSkipTarget,normalizeSkipRanges,SKIP_RANGES_UPDATED_EVENT,VIDEO_EDITOR_SAVED_EVENT,type SkipRange} from "./skip-ranges";
 import {subtitleLines} from "./subtitle-display";
-import {isMobilePlayer,lockPlayerViewport,subscribePlayerOrientation} from "./player-orientation";
+import {bindMobileFullscreen,isMobilePlayer,lockPlayerViewport} from "./player-orientation";
 import {createPlaybackRecovery,type PlaybackPhase} from "./player-playback-recovery";
 import {auditSubtitleEvents,displaySubtitleTrack,legacySubtitleTrack,subtitleEventAt,type SubtitleTrack} from "./subtitle-track";
 import SubtitleTranscript from "./SubtitleTranscript";
@@ -442,11 +442,7 @@ export default function GreekTubePlayer() {
   const [isFullscreen,setIsFullscreen]=useState(false);
   const [isPseudoFullscreen,setIsPseudoFullscreen]=useState(false);
   const orientationActive=Boolean(selectedId&&captions&&view==="library"&&!loading&&!checkingReady&&
-    !speakerBioOpen&&!momentModal&&!editingVideo&&!modal&&!isFullscreen);
-  useLayoutEffect(()=>{
-    if(!orientationActive){setIsPseudoFullscreen(false);return;}
-    return subscribePlayerOrientation(window,setIsPseudoFullscreen);
-  },[orientationActive,selectedId]);
+    !speakerBioOpen&&!momentModal&&!editingVideo&&!modal);
   const [isPlaying,setIsPlaying]=useState(false);
   const [playerReady,setPlayerReady]=useState(false);
   const [playbackPhase,setPlaybackPhase]=useState<PlaybackPhase>("idle");
@@ -476,6 +472,14 @@ export default function GreekTubePlayer() {
   const [guideOpen,setGuideOpen]=useState(false);
   const playerHost=useRef<HTMLDivElement>(null);
   const fullscreenHost=useRef<HTMLDivElement>(null);
+  const mobileFullscreen=useRef<ReturnType<typeof bindMobileFullscreen>|null>(null);
+  useLayoutEffect(()=>{
+    const host=fullscreenHost.current;
+    if(!orientationActive||!host||!isMobilePlayer(window)){setIsPseudoFullscreen(false);return;}
+    const session=bindMobileFullscreen(window,host,setIsPseudoFullscreen);
+    mobileFullscreen.current=session;
+    return ()=>{mobileFullscreen.current=null;session.dispose();};
+  },[orientationActive,selectedId]);
   const player=useRef<Player|null>(null);
   const readyCaptionsCache=useRef(new Map<string,Promise<Captions|null>>());
   const playWhenReady=useRef(false);
@@ -1325,6 +1329,9 @@ export default function GreekTubePlayer() {
     if(clamped===0){target.mute();setIsMuted(true);}else if(isMuted){target.unMute();setIsMuted(false);}
   }
   async function toggleFullscreen(){
+    if(mobileFullscreen.current&&(!isFullscreen||isPseudoFullscreen)){
+      mobileFullscreen.current.toggle();return;
+    }
     if(isPseudoFullscreen){setIsPseudoFullscreen(false);return;}
     const fullscreenDocument=document as Document&{webkitFullscreenElement?:Element;webkitExitFullscreen?:()=>Promise<void>|void};
     if(document.fullscreenElement||fullscreenDocument.webkitFullscreenElement){
@@ -1548,7 +1555,7 @@ export default function GreekTubePlayer() {
                 <div ref={playerHost} className="youtube-player-host"/>
                 <div className="caption-media-spacer" aria-hidden="true"/>
                 <button className={`player-cover ${playerReady||playerLoadFailed?"":"is-loading"} ${showPlayerCover?"is-visible":"is-hidden"}`} tabIndex={showPlayerCover?0:-1} aria-hidden={!showPlayerCover} aria-label={playerLoadFailed?tr("Επανάληψη αναπαραγωγής βίντεο","Retry video playback"):tr("Φόρτωση βίντεο","Loading video")} onClick={event=>playerLoadFailed?retryPlayback():handleVideoTap(event)}><img src={`https://i.ytimg.com/vi/${selected.id}/maxresdefault.jpg`} onError={e=>{e.currentTarget.src=`https://i.ytimg.com/vi/${selected.id}/hqdefault.jpg`}} alt=""/>{playerLoadFailed?<span className="gtp-stream-retry"><span>{tr("Πρόβλημα αναπαραγωγής","Playback issue")}</span><strong>{tr("Δοκίμασε ξανά","Try again")}</strong></span>:<span className="cover-loading" aria-hidden="true"><i/><small>{tr("ΦΟΡΤΩΣΗ ΒΙΝΤΕΟ","LOADING VIDEO")}</small></span>}</button>
-                {playerReady&&(playbackPhase==="waiting"||playbackPhase==="blocked")&&<div className="gtp-stream-status" role="status"><span className="gtp-stream-message">{playbackPhase==="waiting"?<><i aria-hidden="true"/>{tr("Φόρτωση βίντεο","Loading video")}</>:tr("Πάτησε για αναπαραγωγή","Tap to play")}</span></div>}
+                {playerReady&&playbackPhase==="waiting"&&<div className="gtp-stream-status" role="status"><span className="gtp-stream-message"><i aria-hidden="true"/>{tr("Φόρτωση βίντεο","Loading video")}</span></div>}
                 {/* The category, title and duration are available outside the video. */}
                 {(isFullscreen||isPseudoFullscreen)&&<div className={`player-seek-ui ${controlsVisible||!isPlaying?"visible":"hidden"}`} onPointerDown={event=>event.stopPropagation()} onClick={event=>event.stopPropagation()}>
                   <span className="player-time-label">{clock(Math.max(0,scrubValue??playhead-state.settings.delay))} / {clock(Math.max(0,seekDuration))}</span>
