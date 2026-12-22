@@ -137,8 +137,8 @@ async function payloadForRow(row: Row) {
 
   // Legacy bootstrap only. Before transferring any large TEXT column, verify on
   // the database server that those legacy arrays still match the small counters.
-  // New Blob-primary checkpoints intentionally leave legacy TEXT untouched, so
-  // stale fallback data can never silently overwrite a newer Blob checkpoint.
+  // New durable checkpoints intentionally leave legacy TEXT untouched, so
+  // stale fallback data can never silently overwrite a newer durable checkpoint.
   const db = database();
   const countRows = await db.query(
     `SELECT
@@ -152,7 +152,7 @@ async function payloadForRow(row: Row) {
   if (!counts || Number(counts.raw_count) !== Number(row.raw_english_count) ||
       Number(counts.english_count) !== Number(row.english_count) ||
       Number(counts.greek_count) !== Number(row.greek_count)) {
-    console.error("[transcript-cache:blob-required]", JSON.stringify({ videoId: row.video_id }));
+    console.error("[transcript-cache:checkpoint-required]", JSON.stringify({ videoId: row.video_id }));
     return null;
   }
 
@@ -426,7 +426,7 @@ export async function saveProcessingCheckpoint(videoId: string, token: string, c
   const hasPayload = checkpoint.rawEnglishTranscript !== undefined || checkpoint.englishTranscript !== undefined || checkpoint.greekTranscript !== undefined;
 
   // Translation providers may accept cues one-by-one inside a request. Persist
-  // only complete 12-cue boundaries (or the final cue) so Blob operations stay
+  // only complete 12-cue boundaries (or the final cue) so storage operations stay
   // bounded and a failed request simply replays one small batch.
   if (stage === "translate" && hasPayload && checkpoint.progress < 90 && checkpoint.cursor % TRANSLATE_DURABLE_BATCH !== 0) {
     return checkpoint.cursor % 6 === 0 ? heartbeatProcessingLock(videoId, token) : true;
@@ -434,9 +434,9 @@ export async function saveProcessingCheckpoint(videoId: string, token: string, c
 
   const now = new Date().toISOString();
   const current = await readTranscriptCheckpoint(videoId, TRANSCRIPT_VERSION);
-  const needsBlobWrite = hasPayload || !current || current.processingStage !== checkpoint.stage || current.processingCursor !== checkpoint.cursor;
+  const needsCheckpointWrite = hasPayload || !current || current.processingStage !== checkpoint.stage || current.processingCursor !== checkpoint.cursor;
   let snapshot = current;
-  if (needsBlobWrite) {
+  if (needsCheckpointWrite) {
     const patch: Partial<Omit<TranscriptCheckpointPayload, "videoId" | "transcriptVersion">> = {
       status: "processing",
       processingStage: checkpoint.stage,
@@ -568,3 +568,4 @@ export async function failTranscript(videoId: string, token: string, message: st
   ) as { video_id: string }[];
   if (rows.length === 1) await upsertTranscriptCheckpoint(videoId, TRANSCRIPT_VERSION, { status: "failed", updatedAt: now });
 }
+

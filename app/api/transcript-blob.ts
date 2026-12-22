@@ -1,4 +1,5 @@
-import { get, put } from "@vercel/blob";
+import { get } from "@vercel/blob";
+import { readSubtitleArtifact, writeSubtitleArtifact } from "./subtitle-artifacts";
 import {approvedSubtitleTrack} from "./subtitle-track-store";
 import {readPublished, publishVerified, SubtitlesUnavailable} from "./published-subtitles";
 import {subtitleTrackForPayload} from "./subtitle-track";
@@ -33,8 +34,6 @@ export type TranscriptCheckpointPayload = {
   updatedAt: string;
 };
 
-const checkpointMemory = new Map<string, TranscriptCheckpointPayload>();
-
 function configured() {
   return Boolean(
     process.env.BLOB_READ_WRITE_TOKEN ||
@@ -56,10 +55,6 @@ function englishPathname(videoId: string, transcriptVersion: number) {
 
 function checkpointPathname(videoId: string, transcriptVersion: number) {
   return `transcripts/v${transcriptVersion}/checkpoints/${videoId}.json`;
-}
-
-function checkpointKey(videoId: string, transcriptVersion: number) {
-  return `${transcriptVersion}:${videoId}`;
 }
 
 function validPayload(value: unknown, videoId: string, transcriptVersion: number): value is PublishedTranscript {
@@ -139,23 +134,25 @@ export function transcriptBlobConfigured() {
   return configured();
 }
 
-export async function readTranscriptCheckpoint(videoId: string, transcriptVersion: number, fresh = false) {
-  if (!configured()) return null;
-  const key = checkpointKey(videoId, transcriptVersion);
-  const cached = checkpointMemory.get(key);
-  if (!fresh && cached) return cached;
-  try {
-    const value = await readJson(checkpointPathname(videoId, transcriptVersion));
-    if (!validCheckpoint(value, videoId, transcriptVersion)) return null;
-    checkpointMemory.set(key, value);
-    return value;
-  } catch (error) {
-    console.warn("[transcript-blob:checkpoint-read-failed]", JSON.stringify({
-      videoId,
-      error: error instanceof Error ? error.message : "unknown",
-    }));
-    return null;
-  }
+export async function readTranscriptCheckpoint(videoId: string, transcriptVersion: number, _fresh = false) {
+  // Always read Neon, not an instance-local cache. Only absent rows consult the old store.
+  void _fresh;
+  const value = await readSubtitleArtifact(checkpointPathname(videoId, transcriptVersion), async path => {
+    if (!configured()) return null;
+    try {
+      const legacy = await readJson(path);
+      return validCheckpoint(legacy, videoId, transcriptVersion) ? legacy : null;
+    }
+    catch (error) {
+      console.warn("[transcript-blob:legacy-checkpoint-read-failed]", JSON.stringify({
+        videoId, error: error instanceof Error ? error.message : "unknown",
+      }));
+      return null;
+    }
+  });
+  if (value === null) return null;
+  if (!validCheckpoint(value, videoId, transcriptVersion)) throw Error("Invalid transcript checkpoint");
+  return value;
 }
 
 export async function publishTranscriptCheckpoint(
@@ -163,21 +160,13 @@ export async function publishTranscriptCheckpoint(
   transcriptVersion: number,
   payload: TranscriptCheckpointPayload,
 ) {
-  if (!configured() || !validCheckpoint(payload, videoId, transcriptVersion)) return false;
+  if (!validCheckpoint(payload, videoId, transcriptVersion)) return false;
   try {
-    await put(checkpointPathname(videoId, transcriptVersion), JSON.stringify(payload), {
-      access: "public" as const,
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      cacheControlMaxAge: 60,
-      contentType: "application/json; charset=utf-8",
-    });
-    checkpointMemory.set(checkpointKey(videoId, transcriptVersion), payload);
+    await writeSubtitleArtifact(checkpointPathname(videoId, transcriptVersion), payload);
     return true;
   } catch (error) {
-    console.warn("[transcript-blob:checkpoint-publish-failed]", JSON.stringify({
-      videoId,
-      error: error instanceof Error ? error.message : "unknown",
+    console.warn("[subtitle-artifacts:checkpoint-write-failed]", JSON.stringify({
+      videoId, error: error instanceof Error ? error.message : "unknown",
     }));
     return false;
   }
@@ -188,7 +177,6 @@ export async function upsertTranscriptCheckpoint(
   transcriptVersion: number,
   patch: Partial<Omit<TranscriptCheckpointPayload, "videoId" | "transcriptVersion">>,
 ) {
-  if (!configured()) return null;
   const current = await readTranscriptCheckpoint(videoId, transcriptVersion);
   const base: TranscriptCheckpointPayload = current || {
     videoId,
@@ -291,3 +279,4 @@ export async function publishTranscript(videoId: string, transcriptVersion: numb
     return false;
   }
 }
+
