@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
-import { get, list, put } from "@vercel/blob";
+import { get, list } from "@vercel/blob";
+import { readSubtitleArtifact, writeSubtitleArtifact } from "../subtitle-artifacts";
 import { database } from "@/db/postgres";
 import {
   completeTranscript,
@@ -112,7 +113,7 @@ export function ensureOwnerTranslationTable() {
 
 function assertOwnerMutationEnvironment() {
   if (process.env.VERCEL_ENV === "preview") {
-    throw new Error("Owner translation mutations είναι απενεργοποιημένα στα Preview deployments μέχρι να υπάρχουν αποδεδειγμένα ξεχωριστά Neon και Blob resources.");
+    throw new Error("Owner translation mutations είναι απενεργοποιημένα στα Preview deployments μέχρι να υπάρχουν αποδεδειγμένα ξεχωριστά Neon resources.");
   }
 }
 
@@ -203,27 +204,21 @@ function draftPath(videoId: string, revision: number, greekHash: string) {
   return `owner-translations/v${TRANSCRIPT_VERSION}/${videoId}/r${revision}/draft-${greekHash}.json`;
 }
 
-async function writeJson(pathname: string, payload: unknown) {
-  await put(pathname, JSON.stringify(payload), {
-    access: "public" as const,
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    cacheControlMaxAge: 60,
-    contentType: "application/json; charset=utf-8",
-  });
-}
+const writeJson = writeSubtitleArtifact;
 
 async function readJson(pathname: string) {
-  // Blob reads require the object URL in some deployments. Resolve by pathname
-  // when direct lookup is unavailable, while keeping the stored manifest stable.
-  let blob = await get(pathname, { access: "public" }).catch(() => null);
-  if (!blob?.stream) {
-    const listed = await list({ prefix: pathname, limit: 2 });
-    const match = listed.blobs.find(item => item.pathname === pathname);
-    blob = match ? await get(match.url, { access: "public" }).catch(() => null) : null;
-  }
-  if (!blob?.stream) return null;
-  return await new Response(blob.stream).json() as unknown;
+  return readSubtitleArtifact(pathname, async path => {
+    // Read-only compatibility for manifests created before Neon artifact storage.
+    if (!process.env.BLOB_READ_WRITE_TOKEN && !(process.env.VERCEL_OIDC_TOKEN && process.env.BLOB_STORE_ID)) return null;
+    let blob = await get(path, { access: "public" }).catch(() => null);
+    if (!blob?.stream) {
+      const listed = await list({ prefix: path, limit: 2 });
+      const match = listed.blobs.find(item => item.pathname === path);
+      blob = match ? await get(match.url, { access: "public" }).catch(() => null) : null;
+    }
+    if (!blob?.stream) return null;
+    return await new Response(blob.stream).json() as unknown;
+  });
 }
 
 async function readSource(manifest: OwnerTranslationManifest) {
@@ -637,7 +632,7 @@ export async function publishOwnerTranslation(videoId: string) {
       cues: greek,
       englishCues: english,
     };
-    if (!await publishTranscript(videoId, TRANSCRIPT_VERSION, finalPayload)) throw new Error("Η εγγραφή των final Blob artifacts απέτυχε.");
+    if (!await publishTranscript(videoId, TRANSCRIPT_VERSION, finalPayload)) throw new Error("Η δημοσίευση των τελικών υποτίτλων απέτυχε.");
 
     const record: TranscriptRecord = {
       ...existing,
@@ -689,3 +684,4 @@ export async function publishOwnerTranslation(videoId: string) {
     throw error;
   }
 }
+
