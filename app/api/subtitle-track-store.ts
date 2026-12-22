@@ -1,4 +1,5 @@
-import { get, list, put } from "@vercel/blob";
+import { get, list } from "@vercel/blob";
+import { readSubtitleArtifact, writeSubtitleArtifact } from "./subtitle-artifacts";
 import { approvalLevelOf, publishableTrack, subtitleContentHash, subtitleTrackForPayload, type ReviewedSubtitleTrack } from "./subtitle-track";
 import { legacySubtitleTrack, validateAuthoredEvents, type SubtitleEvent, type TimedCue } from "../subtitle-track";
 
@@ -9,8 +10,8 @@ export async function saveSubtitleDraft(videoId: string, source: TimedCue[], tra
   const track=events?validateAuthoredEvents(events,translation,audioEvidence?{source,evidence:audioEvidence}:undefined):legacySubtitleTrack(translation);
   const path=`subtitle-review/v1/${videoId}/${sourceHash}/${translationHash}.json`;
   const draft={videoId,sourceHash,translationHash,source,translation,track,createdAt:new Date().toISOString()};
-  await put(path,JSON.stringify(draft),{access:"public",contentType:"application/json",addRandomSuffix:false,allowOverwrite:true});
-  await put(`subtitle-review/v1/${videoId}/pending.json`,JSON.stringify({draftPath:path}),{access:"public",contentType:"application/json",addRandomSuffix:false,allowOverwrite:true,cacheControlMaxAge:60});
+  await writeSubtitleArtifact(path,draft);
+  await writeSubtitleArtifact(`subtitle-review/v1/${videoId}/pending.json`,{draftPath:path});
   return {draftPath:path,sourceHash,translationHash,audit:track.audit};
 }
 
@@ -23,7 +24,7 @@ export async function pendingSubtitleDraft(videoId:string){
 }
 
 export async function saveReviewedTrack(videoId:string,track:ReviewedSubtitleTrack){
-  await put(`subtitle-review/v1/${videoId}/${track.sourceHash}/${track.translationHash}.approved.json`,JSON.stringify(track),{access:"public",contentType:"application/json",addRandomSuffix:false,allowOverwrite:true});
+  await writeSubtitleArtifact(`subtitle-review/v1/${videoId}/${track.sourceHash}/${track.translationHash}.approved.json`,track);
 }
 
 export async function approvedSubtitleTrack(videoId:string,source:TimedCue[],translation:TimedCue[]){
@@ -35,9 +36,12 @@ export async function approvedSubtitleTrack(videoId:string,source:TimedCue[],tra
 }
 
 export async function readSubtitleDraft(path:string) {
-  let blob=await get(path,{access:"public",useCache:false}).catch(()=>null);
-  if(!blob?.stream){const result=await list({prefix:path,limit:2});const match=result.blobs.find(item=>item.pathname===path);if(match)blob=await get(match.url,{access:"public",useCache:false});}
-  return blob?.stream?await new Response(blob.stream).json():null;
+  return readSubtitleArtifact(path, async legacyPath => {
+    if (!process.env.BLOB_READ_WRITE_TOKEN && !(process.env.VERCEL_OIDC_TOKEN && process.env.BLOB_STORE_ID)) return null;
+    let blob=await get(legacyPath,{access:"public",useCache:false}).catch(()=>null);
+    if(!blob?.stream){const result=await list({prefix:legacyPath,limit:2});const match=result.blobs.find(item=>item.pathname===legacyPath);if(match)blob=await get(match.url,{access:"public",useCache:false});}
+    return blob?.stream?await new Response(blob.stream).json():null;
+  });
 }
 
 export { reviewedTrack } from "./subtitle-track";
@@ -53,3 +57,4 @@ export async function requireReadableImport(videoId:string,source:TimedCue[],tra
   if(approved)return approved.audit;
   throw new SubtitleReviewRequired(await saveSubtitleDraft(videoId,source,translation));
 }
+
