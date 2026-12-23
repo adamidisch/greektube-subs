@@ -1,4 +1,5 @@
 import { get } from "@vercel/blob";
+import { legacyPublicationHeld } from "./publication-hold";
 import { readSubtitleArtifact, writeSubtitleArtifact } from "./subtitle-artifacts";
 import {approvedSubtitleTrack} from "./subtitle-track-store";
 import {readPublished, publishVerified, SubtitlesUnavailable} from "./published-subtitles";
@@ -215,6 +216,7 @@ export async function readPublishedTranscript(videoId: string, transcriptVersion
     if (error instanceof SubtitlesUnavailable) throw error;
     console.warn("[published-subtitles:read-failed]", JSON.stringify({ videoId, error: error instanceof Error ? error.message : "unknown" }));
   }
+  if (legacyPublicationHeld(videoId, transcriptVersion)) return null;
   return readBlobPublishedTranscript(videoId, transcriptVersion, includeEnglish);
 }
 
@@ -227,7 +229,6 @@ async function readBlobPublishedTranscript(videoId: string, transcriptVersion: n
     if (!validPayload(greekValue, videoId, transcriptVersion)) {
       legacyValue = await readJson(legacyPathname(videoId, transcriptVersion));
       if (!validPayload(legacyValue, videoId, transcriptVersion)) return null;
-      await publishTranscript(videoId, transcriptVersion, legacyValue);
       greekValue = greekOnly(legacyValue);
     }
 
@@ -241,7 +242,6 @@ async function readBlobPublishedTranscript(videoId: string, transcriptVersion: n
 
     if (!legacyValue) legacyValue = await readJson(legacyPathname(videoId, transcriptVersion));
     if (validPayload(legacyValue, videoId, transcriptVersion) && Array.isArray(legacyValue.englishCues) && legacyValue.englishCues.length) {
-      await publishTranscript(videoId, transcriptVersion, legacyValue);
       return { ...greekOnly(greekValue), englishCues: legacyValue.englishCues };
     }
 
