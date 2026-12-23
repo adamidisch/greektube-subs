@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { withSubtitleTrack } from "../subtitle-track";
 import {requireReadableImport,SubtitleReviewRequired} from "../subtitle-track-store";
 import { canonicalSpeakerForVideo } from "@/app/speaker-catalog";
-import { publishTranscript, readPublishedTranscript, transcriptBlobConfigured } from "../transcript-blob";
+import { publishTranscript, readPublishedTranscript } from "../transcript-blob";
 import { publishedSource, SubtitlesUnavailable } from "../published-subtitles";
 import { canonicalNumberTokens, numberTokensMatch } from "@/app/api/captions/numeric-integrity";
 import { splitSubtitleSentences } from "./sentence-split";
@@ -1449,23 +1449,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ ready: false, status: statusRecord.status, error: statusRecord.error || undefined }, { status: 409, headers: { "Cache-Control": "no-store", "X-GreekTube-Neon-Read": "status-only" } });
     }
 
-    // A ready transcript without a published Blob is the only viewer GET that needs
-    // one full Neon row. It is immediately published, so subsequent reads exit above.
-    const cached = await getTranscript(videoId);
-    if (!cached || cached.transcriptVersion !== TRANSCRIPT_VERSION || cached.status !== "ready") {
-      return NextResponse.json({ ready: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
-    }
-    validateCompleteGreekTranscript(cached.greekTranscript, cached.duration);
-    const payload = await cachedResponse(cached);
-    const migrated = await publishTranscript(videoId, TRANSCRIPT_VERSION, payload);
-    const clientPayload = includeEnglish ? payload : { ...payload, englishCues: undefined };
-    return NextResponse.json(clientPayload, {
-      headers: {
-        "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=86400",
-        "X-GreekTube-Transcript-Source": migrated ? "neon-migrated" : "neon",
-        "X-GreekTube-Blob-Configured": transcriptBlobConfigured() ? "1" : "0",
-      },
-    });
+    // A completed work checkpoint is not a published release. Viewer requests never
+    // promote it, even when its status is ready. Only an explicit validated publish can do so.
+    return NextResponse.json({ ready: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof SubtitlesUnavailable) return NextResponse.json({ ready: false, error: error.message }, { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "30" } });
     return NextResponse.json({ ready: false }, { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -1494,10 +1480,9 @@ export async function POST(request: Request) {
     const mustRestartCheckpoint = Boolean(cached && (force || cached.transcriptVersion !== TRANSCRIPT_VERSION));
 
     if (!force && cached?.status === "ready" && cached.transcriptVersion === TRANSCRIPT_VERSION) {
-      validateCompleteGreekTranscript(cached.greekTranscript, cached.duration);
-      const payload = await cachedResponse(cached);
-      await publishTranscript(videoId, TRANSCRIPT_VERSION, payload);
-      return NextResponse.json(payload);
+      const published = await readPublishedTranscript(videoId, TRANSCRIPT_VERSION, true);
+      if (published) return NextResponse.json(withSubtitleTrack(published), { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ ready: false, status: "manual_review_required", error: "Οι υπότιτλοι χρειάζονται έλεγχο πριν από τη δημοσίευση." }, { status: 409, headers: { "Cache-Control": "no-store" } });
     }
 
     // If another short processing slice owns the lease, only report status.
