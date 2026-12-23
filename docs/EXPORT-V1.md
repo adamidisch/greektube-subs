@@ -11,7 +11,7 @@ Read-only, one-way export for LOGI / MIE. GreekTube does not know who reads it a
 
 ## GET /api/export/v1/videos
 
-Every video with ready Greek subtitles.
+Every video with ready Greek subtitles. This includes videos published only through owner delivery or the auto pipeline (`published_subtitles`), as long as they are listed in the shared library and their revision is not on hold.
 
 ```json
 { "schema": "greektube.export.v1", "count": 2, "videos": [

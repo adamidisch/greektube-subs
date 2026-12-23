@@ -230,7 +230,30 @@ const DAVID_FRIEDBERG: CanonicalSpeakerProfile = {
   },
 };
 
-const SPEAKER_PROFILES = [SARAH_MYHILL, NATASHA_CAMPBELL_MCBRIDE, DAVID_BROWNSTEIN, STASHA_GOMINAK, PHILIP_OVADIA, RHONDA_PATRICK, BEN_BIKMAN, JESSIE_INCHAUSPE, ELIZABETH_BRIGHT, DAVID_FRIEDBERG];
+const ROBERT_LUSTIG: CanonicalSpeakerProfile = {
+  name: "Dr. Robert Lustig",
+  role: "Παιδοενδοκρινολόγος",
+  importance: "Γνωστός για τη διάλεξη Sugar: The Bitter Truth και για τη θέση του ότι η προστιθέμενη ζάχαρη βλάπτει τον μεταβολισμό.",
+  currentWork: "Είναι ομότιμος καθηγητής Παιδιατρικής στο University of California, San Francisco (UCSF).",
+  highlights: ["Φρουκτόζη και ζάχαρη", "Αντίσταση στην ινσουλίνη", "Υπερεπεξεργασμένα τρόφιμα", "Παιδική παχυσαρκία"],
+  biography: {
+    profileLabel: "Προφίλ ομιλητή",
+    introduction: "Νευροενδοκρινολόγος με κλινική και ερευνητική εμπειρία στην παιδική παχυσαρκία.",
+    facts: [
+      { label: "Σπουδές", text: "Πτυχίο από το MIT (1976) και ιατρική στο Cornell University Medical College (1980). Μεταπτυχιακό στο δίκαιο από το UC Hastings (2013)." },
+      { label: "Πορεία", text: "Ειδικότητα στην παιδιατρική στο St. Louis Children's Hospital και εξειδίκευση στην παιδοενδοκρινολογία στο UCSF." },
+      { label: "Εκπαιδευτικό έργο", text: "Συγγραφέας των βιβλίων Fat Chance και Metabolical." },
+    ],
+    infoNote: "Έχει δηλώσει συνεργασία με τις εταιρείες BioLumen, Perfact και Levels Health. Μέρος των θέσεών του για τη φρουκτόζη αμφισβητείται από μελέτες με ίσες θερμίδες.",
+    sources: [
+      { label: "UCSF — προφίλ", url: "https://profiles.ucsf.edu/robert.lustig" },
+      { label: "PESI — βιογραφικό και δηλώσεις συνεργασιών", url: "https://pesi.com/speaker/details/01876308" },
+      { label: "Μετα-ανάλυση για τη φρουκτόζη (2012)", url: "https://pubmed.ncbi.nlm.nih.gov/22351714/" },
+    ],
+  },
+};
+
+const SPEAKER_PROFILES = [SARAH_MYHILL, NATASHA_CAMPBELL_MCBRIDE, DAVID_BROWNSTEIN, STASHA_GOMINAK, PHILIP_OVADIA, RHONDA_PATRICK, BEN_BIKMAN, JESSIE_INCHAUSPE, ELIZABETH_BRIGHT, DAVID_FRIEDBERG, ROBERT_LUSTIG];
 
 export const SPEAKER_CATALOG: Record<string, CanonicalSpeakerProfile> = {
   "Tk47F--QyY8": DAVID_BROWNSTEIN,
@@ -249,6 +272,8 @@ export const SPEAKER_CATALOG: Record<string, CanonicalSpeakerProfile> = {
   h2Pf6xO_NVM: JESSIE_INCHAUSPE,
   WQCO8wlldAQ: ELIZABETH_BRIGHT,
   n1G3xqgzB2c: DAVID_FRIEDBERG,
+  "baZ-UewCqlw": ROBERT_LUSTIG,
+  n28W4AmvMDE: ROBERT_LUSTIG,
 };
 
 export function normalizedPersonName(value: string) {
