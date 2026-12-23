@@ -3,6 +3,8 @@ import { timingSafeEqual } from "node:crypto";
 import { database } from "@/db/postgres";
 import { getTranscript, getTranscriptRowMeta, ensureTranscriptTable, TRANSCRIPT_VERSION } from "@/app/api/shared-cache";
 import { readPublishedTranscript } from "@/app/api/transcript-blob";
+import { publicationHeld } from "@/app/api/publication-hold";
+import { publishedOnlyRows, type ExportRow, type LibraryMeta, type PublicationRow } from "./published-only";
 
 /**
  * GreekTube export contract v1 — read-only, one-way.
@@ -56,7 +58,7 @@ async function publishedRevisions(videoIds?: string[]): Promise<Map<string, Publ
 
 /** Category and speaker as curated in the shared library (the owner sets "Medical" in the editor). */
 async function libraryMeta() {
-  const map = new Map<string, { category: string; speaker: string }>();
+  const map = new Map<string, LibraryMeta>();
   try {
     const rows = await database().query("SELECT value FROM app_state WHERE key = $1 LIMIT 1", ["greektube-shared-library-v1"]) as { value: string }[];
     const parsed = rows[0] ? JSON.parse(rows[0].value) as { videos?: Record<string, unknown>[] } : {};
@@ -64,7 +66,11 @@ async function libraryMeta() {
       const id = String(video.id || "");
       if (!id) continue;
       const speaker = video.speaker && typeof video.speaker === "object" ? String((video.speaker as { name?: unknown }).name || "") : "";
-      map.set(id, { category: typeof video.category === "string" ? video.category : "", speaker });
+      const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
+      map.set(id, {
+        category: text(video.category), speaker: speaker || text(video.speakerName),
+        title: text(video.title), channel: text(video.channel), duration: Number(video.duration) || 0,
+      });
     }
   } catch { /* library not available */ }
   return map;
@@ -74,16 +80,34 @@ function speakerName(videoId: string, fromLibrary: string, channel: string) {
   return canonicalSpeakerForVideo(videoId, fromLibrary, channel)?.name || "";
 }
 
+/** Latest confirmed publication per video, for videos without a ready transcript row. */
+async function publishedOnly(readyIds: ReadonlySet<string>, library: ReadonlyMap<string, LibraryMeta>): Promise<ExportRow[]> {
+  try {
+    const rows = await database().query(
+      `SELECT DISTINCT ON (video_id) video_id, transcript_version, content_hash, published_at
+         FROM published_subtitles
+        WHERE confirmed AND transcript_version = $1
+        ORDER BY video_id, published_at DESC, id DESC`,
+      [TRANSCRIPT_VERSION],
+    ) as PublicationRow[];
+    return publishedOnlyRows(rows, readyIds, library, publicationHeld);
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code !== "42P01") throw error;
+    return [];
+  }
+}
+
 export async function listExportVideos() {
   await ensureTranscriptTable();
-  const rows = await database().query(
+  const ready = await database().query(
     `SELECT video_id, title, channel, duration, transcript_version, updated_at
        FROM video_transcripts
       WHERE status = 'ready' AND greek_count > 0
       ORDER BY updated_at DESC`,
-  ) as { video_id: string; title: string; channel: string; duration: number; transcript_version: number; updated_at: string }[];
+  ) as ExportRow[];
   const revisions = await publishedRevisions();
   const library = await libraryMeta();
+  const rows = [...ready, ...await publishedOnly(new Set(ready.map(row => row.video_id)), library)];
   // Rows saved without a title or channel: published transcript first, then YouTube oEmbed, and remember it.
   const fallbacks = new Map<string, { title: string; channel: string }>();
   await Promise.all(rows.filter(row => !row.title?.trim() || !row.channel?.trim()).map(async row => {
