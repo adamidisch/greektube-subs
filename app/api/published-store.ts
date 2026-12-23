@@ -1,4 +1,5 @@
 import { publishedBodies, sha256, verifiedBody, type PublishedBodies } from "./published-subtitles-core.ts";
+import { publicationHeld } from "./publication-hold.ts";
 
 /**
  * Published subtitles: Neon (primary) + a private GitHub mirror (fallback), same text, same SHA-256.
@@ -82,7 +83,7 @@ export function createPublishedStore(deps: { sql: Sql; mirror: Mirror | null; no
   }
   function recalled(source: "neon" | "mirror", videoId: string, version: number, english: boolean, maxAge: number) {
     const hit = cache.get(key(source, videoId, version, english));
-    return hit && now() - hit.at < maxAge ? hit.value : null;
+    return hit && now() - hit.at < maxAge && !publicationHeld(videoId, version, hit.value.contentHash) ? hit.value : null;
   }
   function forget(videoId: string, version: number) {
     for (const source of ["neon", "mirror"]) for (const english of [true, false]) cache.delete(key(source, videoId, version, english));
@@ -101,7 +102,7 @@ export function createPublishedStore(deps: { sql: Sql; mirror: Mirror | null; no
     const columns = english ? "content_hash, greek_hash, greek_body, english_hash, english_body" : "content_hash, greek_hash, greek_body";
     const rows = await deps.sql(`SELECT ${columns} FROM published_subtitles WHERE video_id = $1 AND transcript_version = $2 AND confirmed
       ORDER BY published_at DESC, id DESC LIMIT 1`, [videoId, version]);
-    if (!rows[0]) return null;
+    if (!rows[0] || publicationHeld(videoId, version, String(rows[0].content_hash))) return null;
     const payload = checked(verifiedBody(rows[0].greek_body, rows[0].greek_hash), videoId, version);
     const englishCues = english ? verifiedBody(rows[0].english_body, rows[0].english_hash) as unknown[] : undefined;
     return remember("neon", videoId, version, english, { payload, englishCues, contentHash: String(rows[0].content_hash), source: "neon" });
@@ -116,6 +117,7 @@ export function createPublishedStore(deps: { sql: Sql; mirror: Mirror | null; no
     const pointer = JSON.parse(pointerText) as Pointer;
     if (pointer.videoId !== videoId || pointer.transcriptVersion !== version || sha256(`${pointer.greekHash}:${pointer.englishHash}`) !== pointer.contentHash)
       throw Error("Mirror pointer is invalid");
+    if (publicationHeld(videoId, version, pointer.contentHash)) return null;
     const paths = mirrorPaths(videoId, version, pointer.contentHash);
     const payload = checked(verifiedBody(await deps.mirror.get(paths.greek), pointer.greekHash), videoId, version);
     const englishCues = english ? verifiedBody(await deps.mirror.get(paths.english), pointer.englishHash) as unknown[] : undefined;
@@ -132,7 +134,7 @@ export function createPublishedStore(deps: { sql: Sql; mirror: Mirror | null; no
       } catch {
         // Last copy this instance confirmed, however old: better than nothing during a double outage.
         const stale = cache.get(key("neon", videoId, version, english)) ?? cache.get(key("mirror", videoId, version, english));
-        if (stale) return stale.value;
+        if (stale && !publicationHeld(videoId, version, stale.value.contentHash)) return stale.value;
         console.warn("[published-subtitles:unavailable]", JSON.stringify({ videoId, error: neonError instanceof Error ? neonError.message : "unknown" }));
         throw new SubtitlesUnavailable();
       }
@@ -169,6 +171,7 @@ export function createPublishedStore(deps: { sql: Sql; mirror: Mirror | null; no
 
   async function publish(videoId: string, version: number, greekPayload: Record<string, unknown>, englishCues: unknown[], origin: string) {
     const bodies = publishedBodies(greekPayload, englishCues);
+    if (publicationHeld(videoId, version, bodies.contentHash)) throw Error("Subtitle revision held for review");
     try {
       await ensureTable();
       await deps.sql(`INSERT INTO published_subtitles (video_id, transcript_version, content_hash, greek_hash, english_hash, greek_body, english_body, origin, confirmed)
@@ -196,7 +199,7 @@ export function createPublishedStore(deps: { sql: Sql; mirror: Mirror | null; no
     const rows = await deps.sql(`SELECT content_hash, greek_hash, greek_body, english_hash, english_body FROM published_subtitles
       WHERE video_id = $1 AND transcript_version = $2 AND confirmed ORDER BY published_at DESC, id DESC LIMIT 1`, [videoId, version]);
     const row = rows[0];
-    if (!row) return null;
+    if (!row || publicationHeld(videoId, version, String(row.content_hash))) return null;
     verifiedBody(row.greek_body, row.greek_hash); verifiedBody(row.english_body, row.english_hash);
     const bodies = { greekBody: String(row.greek_body), englishBody: String(row.english_body), greekHash: String(row.greek_hash),
       englishHash: String(row.english_hash), contentHash: String(row.content_hash) };
@@ -215,6 +218,7 @@ export function createPublishedStore(deps: { sql: Sql; mirror: Mirror | null; no
   async function restoreFromMirror(videoId: string, version: number, contentHash: string) {
     if (!deps.mirror) throw Error("Mirror not configured");
     if (!/^[0-9a-f]{64}$/u.test(contentHash)) throw Error("Invalid content hash");
+    if (publicationHeld(videoId, version, contentHash)) throw Error("Subtitle revision held for review");
     const paths = mirrorPaths(videoId, version, contentHash);
     const greekBody = await deps.mirror.get(paths.greek);
     const englishBody = await deps.mirror.get(paths.english);

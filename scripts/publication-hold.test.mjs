@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createPublishedStore, mirrorPaths } from "../app/api/published-store.ts";
+import { publishedBodies } from "../app/api/published-subtitles-core.ts";
+import { legacyPublicationHeld, publicationHeld } from "../app/api/publication-hold.ts";
+
+const id="BbGv7GTbRN8", version=12;
+const incident={videoId:id,transcriptVersion:version,contentHash:"2a43efd3d7a1bf101b6204a9a7a0c22d4cd8f7adedcd046973c6836134f85ffd",greekHash:"3bc5fbfd6e0d7239707a4e736f5980a0defddb07c348f67b4ca75d23f3f8b6f6",englishHash:"833c5715cfe320197da8b6da0b62cf7c040308cbe18773a199b95bdf09a8599e"};
+assert.equal(legacyPublicationHeld(id,version),true);
+assert.equal(publicationHeld(id,version,incident.contentHash),true);
+assert.equal(publicationHeld("NDeaXZ5KpM4",version,incident.contentHash),false);
+assert.equal(publicationHeld(id,13,incident.contentHash),false);
+let down=false, row={content_hash:incident.contentHash}, writes=0, mirrorReads=0;
+const sql=async(q)=>{if(down)throw Error("Neon down");if(q.startsWith("SELECT 1 FROM"))return [{}];if(q.startsWith("SELECT content_hash"))return row?[row]:[];if(/^\s*(INSERT|UPDATE|DELETE)/u.test(q))writes++;return []};
+const mirror={async get(path){mirrorReads++;if(path===mirrorPaths(id,version).pointer)return JSON.stringify(incident);throw Error("held body must not be fetched")},async put(){writes++}};
+const store=createPublishedStore({sql,mirror,pause:async()=>{}});
+assert.equal(await store.read(id,version,false),null);
+assert.equal(await store.read(id,version,true),null);
+assert.equal(await store.syncMirror(id,version),null);
+await assert.rejects(store.restoreFromMirror(id,version,incident.contentHash),/held for review/);
+assert.equal(writes,0);assert.equal(mirrorReads,0);
+down=true;
+assert.equal(await store.read(id,version,false),null);
+assert.equal(mirrorReads,1);
+down=false;
+const en=[{start:0,duration:3,text:"Hello"}],el=[{start:0,duration:3,text:"Γεια σας"}];
+const payload={status:"ready",videoId:id,transcriptVersion:version,cues:el};
+const b=publishedBodies(payload,en);
+row={content_hash:b.contentHash,greek_hash:b.greekHash,english_hash:b.englishHash,greek_body:b.greekBody,english_body:b.englishBody};
+assert.equal(publicationHeld(id,version,b.contentHash),false);
+assert.equal((await store.read(id,version,true)).contentHash,b.contentHash);
+assert.equal(writes,0);
+
+// Check the actual route and legacy Blob reader for any direct publication call.
+const legacy=readFileSync(new URL("../app/api/captions/legacy-route.ts",import.meta.url),"utf8");
+const get=legacy.slice(legacy.indexOf("export async function GET"),legacy.indexOf("export async function POST"));
+assert.ok(!/\b(?:publishTranscript|getTranscript)\s*\(/u.test(get),"GET cannot promote a work checkpoint");
+const ready=legacy.slice(legacy.indexOf('if (!force && cached?.status === "ready"'),legacy.indexOf("// If another short processing slice"));
+assert.ok(ready.includes("readPublishedTranscript")&&!ready.includes("publishTranscript("));
+const blob=readFileSync(new URL("../app/api/transcript-blob.ts",import.meta.url),"utf8");
+const reader=blob.slice(blob.indexOf("export async function readPublishedTranscript"),blob.indexOf("export async function publishTranscript("));
+assert.ok(!/\bpublishTranscript\s*\(/u.test(reader),"legacy reads cannot migrate content");
+assert.ok(reader.includes("legacyPublicationHeld(videoId, transcriptVersion)"));
+const owner=readFileSync(new URL("../app/api/captions/route.ts",import.meta.url),"utf8");
+assert.ok(!/\bgetTranscript\s*\(/u.test(owner));
+assert.ok(owner.includes("readPublishedTranscript(videoId, TRANSCRIPT_VERSION, true)"));
+console.log("publication-hold: confirmed and mirror read hold, retained data, new revision and read-only route checks passed");

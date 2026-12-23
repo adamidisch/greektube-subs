@@ -1,7 +1,8 @@
 import { rateLimit } from "@/lib/rate-limit";
 import { NextResponse } from "next/server";
 import { GET as semanticGET, POST as semanticPOST } from "./semantic-route";
-import { getTranscript, getTranscriptStatus, TRANSCRIPT_VERSION } from "../shared-cache";
+import { getTranscriptStatus, TRANSCRIPT_VERSION } from "../shared-cache";
+import { readPublishedTranscript } from "../transcript-blob";
 import { isOwnerChatgptVideo } from "./owner-mode";
 
 type TranslationRequestBody = {
@@ -87,14 +88,9 @@ export async function POST(request: Request) {
         return NextResponse.json(ownerStatusPayload(status), { status: 202, headers: { ...ownerHeaders, "Retry-After": "60" } });
       }
       if (status?.status === "ready") {
-        const record = await getTranscript(videoId);
-        if (!record) return NextResponse.json({ error: "Owner transcript unavailable." }, { status: 409, headers: ownerHeaders });
-        return NextResponse.json({
-          status: "ready", progress: 100, videoId, title: record.title, channel: record.channel, duration: record.duration,
-          sourceLanguage: record.originalLanguage || "en", cues: record.greekTranscript, englishCues: record.englishTranscript,
-          keyPoints: record.keyPoints, topics: record.topics, transcriptVersion: record.transcriptVersion,
-          translationMode: "owner-chatgpt", translationMethod: "manual_chatgpt_pro_v1", cached: true,
-        }, { headers: ownerHeaders });
+        const published = await readPublishedTranscript(videoId, TRANSCRIPT_VERSION, true);
+        if (!published) return NextResponse.json({ ready: false, status: "manual_review_required", error: "Οι υπότιτλοι χρειάζονται έλεγχο πριν από τη δημοσίευση." }, { status: 409, headers: ownerHeaders });
+        return NextResponse.json({ ...published, translationMode: "owner-chatgpt", translationMethod: "manual_chatgpt_pro_v1", cached: true }, { headers: ownerHeaders });
       }
       if (status?.status === "failed") {
         return NextResponse.json({ status: "failed", progress: status.progress, videoId, error: "Owner-managed transcript is locked and requires admin action." }, { status: 409, headers: ownerHeaders });
