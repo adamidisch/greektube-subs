@@ -64,6 +64,13 @@ export async function ownerAction(deps: OwnerDeps, videoId: string, input: Input
       await save();
       return { state, work: state.status === "running" };
     }
+    case "stop": {
+      // The call that is on its way finishes and is kept. Nothing new is sent.
+      if (state.status !== "running") throw Error("Η επεξεργασία δεν τρέχει.");
+      state.status = "paused"; state.pause = { reason: "stopped" };
+      await save();
+      return { state, work: false };
+    }
     case "resume": {
       // A job that says "running" may have lost its worker. The lease keeps a second worker out.
       if (state.status === "running") return { state, work: true };

@@ -6,6 +6,8 @@ const METRIC = "draft_micro_usd";
 const month = () => new Date().toISOString().slice(0, 7);
 const micro = (usd: number) => Math.round(usd * 1e6);
 
+export class DraftChanged extends Error { constructor() { super("Το προσχέδιο άλλαξε στο μεταξύ. Φόρτωσε ξανά τη σελίδα."); this.name = "DraftChanged"; } }
+
 /**
  * Neon storage of the private drafts. The video id is the primary key, so a video has one job at most.
  * Every paid answer is written to subtitle_draft_calls before it is read, so an interruption never pays for it again.
@@ -51,9 +53,11 @@ export function createDraftStore(sql: Sql) {
       state.updatedAt = new Date().toISOString();
       const rows = await sql(`UPDATE subtitle_drafts SET state = $2, version = version + 1, updated_at = now()${release ? ", lease_until = NULL" : ""}
         WHERE video_id = $1 AND version = $3 RETURNING version`, [state.videoId, JSON.stringify(state), version]);
-      if (!rows[0]) throw Error("Το προσχέδιο άλλαξε στο μεταξύ. Φόρτωσε ξανά τη σελίδα.");
+      if (!rows[0]) throw new DraftChanged();
       return Number(rows[0].version);
     },
+    /** Only the worker that holds the lease calls this, when it leaves without saving. */
+    async release(videoId: string) { await sql("UPDATE subtitle_drafts SET lease_until = NULL WHERE video_id = $1", [videoId]); },
     async answer(videoId: string, key: string) {
       const rows = await sql("SELECT answer, finish FROM subtitle_draft_calls WHERE video_id = $1 AND call_key = $2 AND status = 'done'", [videoId, key]);
       return rows[0] ? { text: String(rows[0].answer ?? ""), finish: String(rows[0].finish ?? "") } : null;

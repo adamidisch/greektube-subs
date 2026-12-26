@@ -138,7 +138,7 @@ assert.ok(new Set(P1.log.map(l => l.role)).size === 5, 'all roles were used');
     const timed = async (...a) => { const r = await P.call(...a); if (where === 'time' && P.log.length === stop) clock += 1e9; return r; };
     const go = async () => { for (let i = 0; i < 300; i++) {
       const r = await runDraftStep({ store: flaky, call: timed, now, stepMs: 1000 }, capture.videoId).catch(e => { assert.match(e.message, /server died/u); return null; });
-      if (!r) { dead = false; assert.equal((await runDraftStep({ store, call: P.call }, capture.videoId)).status, null, 'the lease keeps a second worker out'); await sql("UPDATE subtitle_drafts SET lease_until = now() - interval '1 second' WHERE video_id=$1", [capture.videoId]); continue; }
+      if (!r) { dead = false; assert.equal((await runDraftStep({ store, call: P.call }, capture.videoId)).next, 'wait', 'the lease keeps a second worker out'); await sql("UPDATE subtitle_drafts SET lease_until = now() - interval '1 second' WHERE video_id=$1", [capture.videoId]); continue; }
       if (r.next === 'stop') return r.status;
     } };
     let status = await go();
@@ -202,6 +202,14 @@ assert.ok(new Set(P1.log.map(l => l.role)).size === 5, 'all roles were used');
   await startDraft(store, capture);
   assert.equal((await drive(capture.videoId, P.call)).status, 'draft');
   assert.ok(Math.abs(await dbCost(capture.videoId) - P.log.filter((_, i) => i !== 1 && i !== 2).reduce((s, l) => s + COST[l.role], 0)) < 1e-6);
+
+  // The owner stops while a call is on its way: its answer is kept and the job continues later without paying again.
+  const halted = newCapture(), H = provider();
+  await startDraft(store, halted);
+  const stopping = async (...a) => { const r = await H.call(...a); if (H.log.length === 3) await ownerAction(owner, halted.videoId, { action: 'stop' }); return r; };
+  assert.equal((await drive(halted.videoId, stopping)).status, 'paused'); assert.equal(H.log.length, 3); assert.equal((await state(halted.videoId)).pause.reason, 'stopped');
+  await ownerAction(owner, halted.videoId, { action: 'resume' });
+  assert.equal((await drive(halted.videoId, H.call)).status, 'draft'); assert.ok([...H.paid.values()].every(n => n === 1));
 
   // Three failures in a row: it waits for the owner and keeps its work.
   const down = newCapture(), D = provider({ fail: (role, n) => n >= 2 && n <= 4 ? new TaskError('UPSTREAM_ERROR', 0, true) : null });

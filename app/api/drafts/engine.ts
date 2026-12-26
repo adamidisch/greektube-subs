@@ -6,7 +6,7 @@ import { codeFindings, MEANING, politePlural, type Category, type Finding, type 
 import { TaskError, type TaskCall } from "./foundation.ts";
 import { applyFixes, choose, clean, fits, groupPhrases, speechUnits, type EnglishFix, type Phrase, type Unit } from "./phrases.ts";
 import { englishPrompt, repairPrompt, reviewPrompt, rowsOf, shortenPrompt, translatePrompt, type Facts, type Role, type Shown } from "./prompts.ts";
-import type { DraftStore } from "./store.ts";
+import { DraftChanged, type DraftStore } from "./store.ts";
 
 /**
  * GreekTube 8.0, phase 1: one private draft per video, approved by the owner.
@@ -17,7 +17,7 @@ export type Stage = "english" | "translate" | "shorten" | "review" | "repair" | 
 export type Answer = { kind: "fix"; text: string } | { kind: "keep" } | { kind: "omit" };
 /** Broken English that only the owner may settle. `at` are word ranges, all of the same misheard words. */
 export type Question = { id: string; startMs: number; at: [number, number][]; heard: string; before: string; after: string; why: string; options: string[]; answer?: Answer };
-export type PauseReason = "budget" | "month" | "provider" | "refused" | "error";
+export type PauseReason = "stopped" | "budget" | "month" | "provider" | "refused" | "error";
 export type DraftState = {
   schema: 1; videoId: string; captureHash: string; meta: { title: string; channel: string; duration: number };
   status: "running" | "questions" | "paused" | "draft" | "published"; stage: Stage; round: number; queue: number[] | null;
@@ -142,7 +142,11 @@ export type EngineDeps = { store: DraftStore; call: TaskCall; now?: () => number
 export async function runDraftStep(deps: EngineDeps, videoId: string): Promise<{ next: "again" | "wait" | "stop"; status: DraftState["status"] | null }> {
   const now = deps.now ?? Date.now, { store } = deps;
   const held = await store.lease(videoId, 330);
-  if (!held) return { next: "stop", status: null };
+  if (!held) {
+    // Another worker has the video, or one died and its lease is still counting. A running job is tried again later.
+    const known = await store.read(videoId);
+    return known?.state.status === "running" ? { next: "wait", status: "running" } : { next: "stop", status: known?.state.status ?? null };
+  }
   const { state, source } = held;
   let version = held.version;
   const deadline = now() + (deps.stepMs ?? 110_000);
@@ -185,6 +189,8 @@ export async function runDraftStep(deps: EngineDeps, videoId: string): Promise<{
     while (state.status === "running") { await advance(state, source, paid); await save(); }
     return await leave("stop");
   } catch (error) {
+    // The owner stopped the job while a call was on its way. Its answer is already saved.
+    if (error instanceof DraftChanged) { await store.release(videoId); return { next: "stop", status: "paused" }; }
     if (error instanceof Halt && error.reason === "time") return await leave("again");
     if (error instanceof Halt && error.reason === "wait") return await leave("wait");
     state.status = "paused";

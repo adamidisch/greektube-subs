@@ -23,7 +23,7 @@ export async function GET(request: Request) {
   return json(row ? viewDraft(row.state) : { status: "none" });
 }
 
-/** Admin: { action: "start" (with capture) | "answer" | "resume" | "edit" | "accept" | "approve" }. Only "approve" publishes. */
+/** Admin: { action: "start" (with capture) | "answer" | "stop" | "resume" | "edit" | "accept" | "approve" }. Only "approve" publishes. */
 export async function POST(request: Request) {
   if (request.headers.get("origin") !== new URL(request.url).origin) return json({ error: "Μη έγκυρη προέλευση." }, 403);
   if (!await verifyAdminSession(request)) return json({ error: "Απαιτείται εξουσιοδότηση διαχειριστή." }, 401);
