@@ -192,7 +192,11 @@ export async function GET(request: Request) {
     const personalRows = await db.query("SELECT value FROM personal_states WHERE owner_key = $1 LIMIT 1", [identity.key]) as { value: string }[];
     const row = personalRows[0];
     const sharedVideos = await getSharedVideos();
-    if (row) return withIdentityCookie(NextResponse.json({ state: mergeState(JSON.parse(row.value), sharedVideos) }), identity.cookie);
+    const removed = await db.query("SELECT substr(key,12) AS id,value FROM app_state WHERE key LIKE 'gt-removed:%'") as {id:string;value:string}[];
+    const deletedIds=removed.map(row=>row.id);
+    const pendingDeletes=removed.length && await isAdminRequest(request)?removed.filter(row=>JSON.parse(row.value).pending).map(row=>row.id):[];
+    const metadata={deletedIds,pendingDeletes};
+    if (row) return withIdentityCookie(NextResponse.json({ ...metadata, state: mergeState(JSON.parse(row.value), sharedVideos) }), identity.cookie);
 
     const legacyRows = await db.query("SELECT value FROM app_state WHERE key = $1 LIMIT 1", [LEGACY_KEY]) as { value: string }[];
     const legacy = legacyRows[0];
@@ -206,12 +210,12 @@ export async function GET(request: Request) {
         [identity.key, value, now, now],
       );
       await db.query("DELETE FROM app_state WHERE key = $1", [LEGACY_KEY]);
-      return withIdentityCookie(NextResponse.json({ state: mergeState(legacyState, await getSharedVideos()) }), identity.cookie);
+      return withIdentityCookie(NextResponse.json({ ...metadata, state: mergeState(legacyState, await getSharedVideos()) }), identity.cookie);
     }
     if (sharedVideos.length) {
-      return withIdentityCookie(NextResponse.json({ state: mergeState(null, sharedVideos) }), identity.cookie);
+      return withIdentityCookie(NextResponse.json({ ...metadata, state: mergeState(null, sharedVideos) }), identity.cookie);
     }
-    return withIdentityCookie(NextResponse.json({ state: null }), identity.cookie);
+    return withIdentityCookie(NextResponse.json({ ...metadata, state: null }), identity.cookie);
   } catch {
     return NextResponse.json({ error: "Δεν ήταν δυνατή η φόρτωση της βιβλιοθήκης." }, { status: 500 });
   }

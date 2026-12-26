@@ -1,3 +1,4 @@
+import { removedVideo } from "./removed-video";
 import { database } from "@/db/postgres";
 import { createSubtitleArtifactStore } from "./subtitle-artifact-store";
 
@@ -7,6 +8,10 @@ const artifacts = createSubtitleArtifactStore(
   async (sql, params) => await database().query(sql, params ?? []) as Record<string, unknown>[],
   () => process.env.VERCEL_ENV !== "preview",
 );
-export const readSubtitleArtifact = artifacts.read;
+export const readSubtitleArtifact:typeof artifacts.read = (path,legacy)=>artifacts.read(path,legacy?async key=>{
+  const parts=key.split("/");
+  const id=parts[0]==="transcripts"?parts[3].split(".")[0]:parts[2];
+  return await removedVideo(id)?null:legacy(key);
+}:undefined);
 export const writeSubtitleArtifact = artifacts.write;
 
