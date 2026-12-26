@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Inter } from "next/font/google";
+import { Geist, Geist_Mono, Inter, Roboto, Open_Sans, Noto_Sans, Noto_Serif } from "next/font/google";
 import { APP_VERSION } from "./version";
 import UserProfileEnhancer from "./UserProfileEnhancer";
 import TooltipLayer from "./TooltipLayer";
@@ -73,6 +73,13 @@ import "./mobile-viewer-v7-46-0.css";
 import "./watch-header-design-v7-46-7.css";
 import "./player-playback-recovery.css";
 
+import "./typography.css";
+
+const roboto = Roboto({variable:"--gt-roboto", preload:false, display:"swap"});
+const openSans = Open_Sans({variable:"--gt-open", preload:false, display:"swap"});
+const noto = Noto_Sans({variable:"--gt-noto", preload:false, display:"swap"});
+const serif = Noto_Serif({variable:"--gt-serif", preload:false, display:"swap"});
+
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -84,7 +91,8 @@ const geistMono = Geist_Mono({
 });
 
 const inter = Inter({
-  variable: "--font-ui",
+  variable: "--gt-inter",
+  preload: false,
   subsets: ["latin", "greek"],
   display: "swap",
 });
@@ -137,7 +145,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: "(function(){try{var d=document.documentElement,t=null,s=null;\ntry{t=localStorage.getItem(\"greektube-quick-theme:v1\")}catch(e){}\nif(t!==\"dark\"&&t!==\"light\"){try{s=JSON.parse(localStorage.getItem(\"greektube-personal-state:v1\")||\"null\");t=s&&s.settings&&s.settings.theme}catch(e){}}\nif(t===\"system\")t=matchMedia(\"(prefers-color-scheme: light)\").matches?\"light\":\"dark\";\nif(t!==\"dark\"&&t!==\"light\")t=\"dark\";\nd.dataset.theme=t;d.style.colorScheme=t;\nif(location.pathname===\"/\"){\nwindow.__gtState=fetch(\"/api/state\",{credentials:\"same-origin\",cache:\"no-store\"}).then(function(r){return r.ok?r.json():null}).catch(function(){return null});\nsetTimeout(function(){d.dataset.appReady=\"1\"},7000);\n}\n}catch(e){}})();" }} />
       </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} antialiased`}
+        className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} ${roboto.variable} ${openSans.variable} ${noto.variable} ${serif.variable} antialiased`}
       >
         {children}
         <UserProfileEnhancer />

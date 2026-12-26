@@ -1,0 +1,82 @@
+html body {
+  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+html body .gs-page .gs-card:has(.gt-type-menu.is-open) { overflow:visible!important }
+html body .gs-page .gt-choice .gt-type-menu {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex:0 0 auto;
+  gap:6px;
+  min-width:118px;
+  min-height:36px;
+  padding:0 10px;
+  border:1px solid var(--gs-seg-border);
+  background:var(--gs-track);
+  color:var(--gs-label);
+  font-size:13px;
+  font-weight:500;
+  border-radius:11px;
+}
+.gs-page .gt-choice .gs-text { min-width:0; overflow-wrap:anywhere }
+.gs-page .gt-choice .gt-type-menu:is(:hover,.is-open) { border-color:var(--gs-muted) }
+@media (pointer:coarse), (max-width:760px) {
+  html body .gs-page .gt-choice .gt-type-menu { min-height:46px!important }
+  html body .gs-page .gt-type-menu .ui-dd-option { min-height:44px!important }
+  html body .gs-page .gs-subtitles .gs-row-slider input[type=range]:not(#_) { min-height:44px!important }
+}
+/* Keep a live sample in view while adjusting the controls below it. */
+html body .gs-page .gs-subtitles .gs-preview:not(#_) {
+  position:sticky;
+  top:0;
+  z-index:2;
+  background:#171b28;
+  display:flex;
+  justify-content:center;
+  align-items:flex-end;
+  padding:8px;
+  min-height:96px;
+  height:auto!important;
+}
+html body .gs-page .gs-preview[data-position=top]:not(#_) { align-items:flex-start }
+html body .gs-page .gs-preview .gs-preview-sub:not(#_) {
+  position:static;
+  transform:none;
+  animation:none;
+  font-size:var(--subtitle-size);
+  line-height:var(--gt-leading)!important;
+  background:var(--gt-bg);
+}
+html body .viewer .video-frame .subtitles:has(.gt-caption) {
+  background:var(--gt-bg);
+  line-height:var(--gt-leading);
+}
+html body :is(.subtitles,.gs-preview-sub) > .gt-caption {
+  display:block;
+  min-width:0;
+  max-width:100%;
+  white-space:normal;
+  text-wrap:balance;
+  overflow-wrap:anywhere;
+  font-family:var(--gt-face)!important;
+  font-weight:var(--gt-weight)!important;
+  line-height:var(--gt-leading)!important;
+  color:var(--gt-ink)!important;
+  text-shadow:var(--gt-shadow);
+}
+html body .gt-caption + .gt-caption { font-size:.82em; margin-top:3px }
+/* The phone's caption band has a transparent shell. Tint the text area only. */
+@media (max-width:720px) and (orientation:portrait) {
+  .video-frame[data-caption-band]:not(:fullscreen,.pseudo-fullscreen) .subtitles.bottom > .gt-caption {
+    background:var(--gt-bg);
+    padding:1px 5px;
+    border-radius:5px;
+    box-sizing:border-box;
+  }
+}
+.gs-page .gt-choice:has(.gt-type-menu.is-open) { position:relative; z-index:4 }
+.gs-page .gt-type-menu .ui-dd-panel { overscroll-behavior:contain }
+.gs-page .gs-subtitles .gs-row { scroll-margin-top:110px }
+@media (max-height:540px) {
+  html body .gs-page .gs-subtitles .gs-preview:not(#_) { position:relative }
+}

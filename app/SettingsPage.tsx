@@ -2,6 +2,8 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { setAppLanguage, tr, useAppLanguage, type AppLanguage } from "./app-language";
+import UiDropdown from "./UiDropdown";
+import { captionStyle, captionFonts, uiFonts } from "./typography";
 import type { Settings } from "./GreekTubePlayer";
 
 /**
@@ -64,15 +66,20 @@ export function SettingsPage({ settings, update, close, speeds }: {
         onPointerUp={blurAfterPointer} onChange={event => input.onChange(Number(event.target.value))} />
     </label>;
 
+  const choice = <T extends string | number>(label: string, value: T, options: Option<T>[], change: (next:T) => void) =>
+    <div className="gs-row gt-choice">{text(label)}
+      <UiDropdown className="gt-type-menu" align="end" ariaLabel={label} value={value} options={options} onChange={change}/>
+    </div>;
+  const leading = settings.subtitleLeading ?? 1.25;
   const delay = `${settings.delay > 0 ? "+" : ""}${settings.delay.toFixed(1).replace(".", language === "en" ? "." : ",")} s`;
 
   const preview =
     <div className="gs-preview" data-position={settings.subtitlePosition} aria-hidden="true">
       <div className="gs-preview-scene" />
       {settings.subtitles
-        ? <span key={settings.subtitleMode} className={`gs-preview-sub frame-${frame}`} style={{ fontSize: `${settings.subtitleSize}px`, background: `rgba(8,9,13,${settings.opacity})` }}>
-            {settings.subtitleMode !== "el" && <span lang="en">This is how subtitles will look.</span>}
-            {settings.subtitleMode !== "en" && <span lang="el">Έτσι θα φαίνονται οι υπότιτλοι.</span>}
+        ? <span key={settings.subtitleMode} className={`gs-preview-sub frame-${frame}`} style={captionStyle(settings)}>
+            {settings.subtitleMode !== "en" && <span className="gt-caption" lang="el">Έτσι θα φαίνονται οι υπότιτλοι.</span>}
+            {settings.subtitleMode !== "el" && <span className="gt-caption" lang="en">This is how subtitles will look.</span>}
           </span>
         : <span className="gs-preview-off">{tr("Οι υπότιτλοι είναι κλειστοί", "Subtitles are off")}</span>}
     </div>;
@@ -96,8 +103,26 @@ export function SettingsPage({ settings, update, close, speeds }: {
           {segmented(tr("Γλώσσα υποτίτλων", "Subtitle language"), settings.subtitleMode, [
             { value: "el", label: tr("Ελληνικά") }, { value: "en", label: tr("Αγγλικά") }, { value: "dual", label: tr("Διπλοί", "Dual") }],
             value => update({ subtitleMode: value }))}
+          {choice(tr("Γραμματοσειρά υποτίτλων", "Subtitle font"), settings.subtitleFont ?? "System UI",
+            captionFonts.map(value => ({value, label:value})), subtitleFont => update({subtitleFont}))}
+          {choice(tr("Πάχος", "Weight"), settings.subtitleWeight ?? 600,
+            ([400,500,600,700] as const).map((value,i) => ({value, label:["Regular","Medium","SemiBold","Bold"][i]})),
+            subtitleWeight => update({subtitleWeight}))}
           {slider(tr("Μέγεθος γραμμάτων", "Text size"), `${settings.subtitleSize} px`,
             { min: 13, max: 28, step: 1, value: settings.subtitleSize, onChange: value => update({ subtitleSize: value, subtitleSizeVersion: 2 }) })}
+          {slider(tr("Διάστιχο", "Line spacing"), Math.round(leading*100)+"%",
+            {min:110, max:160, step:5, value:Math.round(leading*100), onChange:value=>update({subtitleLeading:value/100})})}
+          {choice(tr("Χρώμα κειμένου", "Text color"), settings.subtitleColor ?? "white", [
+            {value:"white",label:tr("Λευκό","White")}, {value:"yellow",label:tr("Κίτρινο","Yellow")},
+            {value:"mint",label:tr("Μέντα","Mint")}, {value:"sky",label:tr("Γαλάζιο","Sky")}],
+            subtitleColor => update({subtitleColor}))}
+          {choice(tr("Χρώμα φόντου", "Background color"), settings.subtitleBackground ?? "black", [
+            {value:"black",label:tr("Μαύρο","Black")}, {value:"navy",label:tr("Μπλε","Navy")},
+            {value:"plum",label:tr("Μοβ","Plum")}], subtitleBackground => update({subtitleBackground}))}
+          <label className="gs-row">{text(tr("Σκιά κειμένου","Text shadow"))}
+            <input className="gs-switch" type="checkbox" role="switch" checked={settings.subtitleShadow ?? true}
+              onChange={event=>update({subtitleShadow:event.target.checked})}/>
+          </label>
           {segmented(tr("Θέση"), settings.subtitlePosition, [
             { value: "bottom", label: tr("Κάτω") }, { value: "top", label: tr("Πάνω") }], value => update({ subtitlePosition: value }))}
           {segmented(tr("Περίγραμμα", "Outline"), frame, [
@@ -130,6 +155,8 @@ export function SettingsPage({ settings, update, close, speeds }: {
         </>, undefined, "gs-playback")}
 
         {section("sage", ICONS.appearance, tr("Εμφάνιση"), <>
+          {choice(tr("Γραμματοσειρά εφαρμογής", "App font"), settings.appFont ?? "System UI",
+            uiFonts.map(value => ({value, label:value})), appFont => update({appFont}))}
           {segmented(tr("Φόντο"), settings.theme, [
             { value: "dark", label: tr("Σκούρο") }, { value: "light", label: tr("Φωτεινό") }, { value: "system", label: tr("Σύστημα") }],
             value => {

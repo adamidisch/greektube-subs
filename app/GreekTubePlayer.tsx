@@ -10,6 +10,7 @@ import SettingsIcon from "./SettingsIcon";
 import UiDropdown from "./UiDropdown";
 import { momentLabel } from "./moment-label";
 import MomentDraftFields from "./MomentDraftFields";
+import { applyAppFont, captionStyle, type Typography } from "./typography";
 import { SettingsPage } from "./SettingsPage";
 import { latestViewedAt, pickHomeFeaturedVideo, preferredWatchState } from "./home-featured-selection";
 import { editorialVideoTitle } from "./editorial-video-titles";
@@ -52,7 +53,7 @@ type Video = {
   libraryVisible?:boolean;
 };
 type Moment = { id: string; videoId: string; time: number; note: string; tags: string[]; excerpt: string };
-export type Settings = {
+export type Settings = Typography & {
   subtitleMode: "el" | "en" | "dual"; subtitleSize: number; subtitlePosition: "top" | "bottom";
   subtitleSizeVersion?: number;
   subtitleFrame?: "none" | "subtle" | "strong";
@@ -396,6 +397,7 @@ export default function GreekTubePlayer() {
   // Η βιβλιοθήκη φαίνεται αμέσως από την τοπική cache και δεν περιμένει το δίκτυο. Το hydrated (αποθήκευση στον server) μένει όπως ήταν.
   const [libraryShown,setLibraryShown]=useState(false);
   const [libraryLoadFailed,setLibraryLoadFailed]=useState(false);
+  useEffect(() => applyAppFont(state.settings.appFont), [state.settings.appFont]);
   const [view,setView]=useState<"library"|"settings">("library");
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const [linkPending,setLinkPending]=useState(true);
@@ -1680,7 +1682,10 @@ export default function GreekTubePlayer() {
                   {seekPreview!==null&&seekDuration>0&&<output className="seek-preview" style={{"--seek-preview-position":`${Math.min(100,Math.max(0,(seekPreview/seekDuration)*100))}%`} as CSSProperties}>{clock(seekPreview)}</output>}
                   {seekBar}
                 </div>}
-                {state.settings.subtitles&&(()=>{const gi=subtitleEventAt(displayTrack.events,playhead),ei=subtitleEventAt(englishTrack.events,playhead);const greek=subtitleLines(displayTrack.events[gi]?.text||"").join("\n"),english=subtitleLines(englishTrack.events[ei]?.text||"").join("\n");const hasText=state.settings.subtitleMode==="en"?Boolean(english):state.settings.subtitleMode==="dual"?Boolean(greek||english):Boolean(greek);if(!hasText&&(state.settings.subtitlePosition!=="bottom"||isFullscreen||isPseudoFullscreen))return null;return <div data-empty={!hasText?"true":undefined} aria-hidden={!hasText||undefined} data-event={state.settings.subtitleMode==="en"?undefined:gi} className={`subtitles ${state.settings.subtitlePosition} frame-${state.settings.subtitleFrame??"subtle"}`} style={{"--subtitle-size":`${state.settings.subtitleSize}px`,background:`rgba(0,0,0,${state.settings.opacity})`} as CSSProperties}>{state.settings.subtitleMode==="en"?english:state.settings.subtitleMode==="dual"?<>{greek&&<span>{greek}</span>}{english&&<small>{english}</small>}</>:greek}</div>;})()}
+                {state.settings.subtitles&&(()=>{const gi=subtitleEventAt(displayTrack.events,playhead),ei=subtitleEventAt(englishTrack.events,playhead);const greek=subtitleLines(displayTrack.events[gi]?.text||"").join("\n"),english=subtitleLines(englishTrack.events[ei]?.text||"").join("\n");const hasText=state.settings.subtitleMode==="en"?Boolean(english):state.settings.subtitleMode==="dual"?Boolean(greek||english):Boolean(greek);if(!hasText&&(state.settings.subtitlePosition!=="bottom"||isFullscreen||isPseudoFullscreen))return null;return <div data-empty={!hasText?"true":undefined} aria-hidden={!hasText||undefined} data-event={state.settings.subtitleMode==="en"?undefined:gi} className={`subtitles ${state.settings.subtitlePosition} frame-${state.settings.subtitleFrame??"subtle"}`} style={captionStyle(state.settings)}>
+                  {state.settings.subtitleMode!=="en" && greek && <span className="gt-caption" lang="el">{greek}</span>}
+                  {state.settings.subtitleMode!=="el" && english && <span className="gt-caption" lang="en">{english}</span>}
+                </div>;})()}
                 {isPlaying&&<button className="video-tap-toggle" aria-label={tr("Παύση βίντεο")} onClick={handleVideoTap}/>}
                 {(isFullscreen||isPseudoFullscreen)&&showFsExit&&<button className="custom-fullscreen" title={tr("Έξοδος από πλήρη οθόνη")} aria-label="Έξοδος από πλήρη οθόνη" onClick={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.blur();void toggleFullscreen();}}><FullscreenExitIcon/></button>}
               </div>
