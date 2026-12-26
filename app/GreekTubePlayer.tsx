@@ -1,5 +1,6 @@
 "use client";
 
+import { chooseGuide, type Chapter } from "./video-chapters";
 import {DeleteVideo} from "./DeleteVideo";
 import DetailsSrtImport from "./DetailsSrtImport";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -10,7 +11,6 @@ import SettingsIcon from "./SettingsIcon";
 import UiDropdown from "./UiDropdown";
 import { momentLabel } from "./moment-label";
 import MomentDraftFields from "./MomentDraftFields";
-import { chooseGuide, type Chapter } from "./video-chapters";
 import { SettingsPage } from "./SettingsPage";
 import { latestViewedAt, pickHomeFeaturedVideo, preferredWatchState } from "./home-featured-selection";
 import { editorialVideoTitle } from "./editorial-video-titles";
