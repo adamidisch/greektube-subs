@@ -2,7 +2,7 @@
 export const marker = "gt-removed:";
 export const tables = [
   "translation_quality_reviews","owner_delivery_grants","owner_translation_manifests",
-  "auto_subtitle_runs","translation_commands","supadata_source_cache","published_subtitles",
+  "auto_subtitle_runs","subtitle_drafts","subtitle_draft_calls","translation_commands","supadata_source_cache","published_subtitles",
   "audio_timing_artifacts","audio_timing_jobs","video_transcripts","analytics_events","subtitle_artifacts",
 ];
 
