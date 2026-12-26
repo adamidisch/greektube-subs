@@ -10,6 +10,7 @@ import SettingsIcon from "./SettingsIcon";
 import UiDropdown from "./UiDropdown";
 import { momentLabel } from "./moment-label";
 import MomentDraftFields from "./MomentDraftFields";
+import { chooseGuide, type Chapter } from "./video-chapters";
 import { SettingsPage } from "./SettingsPage";
 import { latestViewedAt, pickHomeFeaturedVideo, preferredWatchState } from "./home-featured-selection";
 import { editorialVideoTitle } from "./editorial-video-titles";
@@ -35,10 +36,10 @@ import {
 
 type Cue = { start: number; duration: number; text: string };
 type SpeakerProfile = { name:string; role:string; importance:string; currentWork:string; highlights:string[] };
-type Captions = { videoId: string; title: string; originalTitle?:string; channel: string; channelUrl?:string; originalVideoUrl?:string; cues: Cue[]; englishCues?:Cue[]; subtitleTrack?:SubtitleTrack; duration?: number; transcriptVersion?: number; keyPoints?: string[]; topics?: string[]; speaker?:SpeakerProfile };
+type Captions = { automaticChapters?: Chapter[]; videoId: string; title: string; originalTitle?:string; channel: string; channelUrl?:string; originalVideoUrl?:string; cues: Cue[]; englishCues?:Cue[]; subtitleTrack?:SubtitleTrack; duration?: number; transcriptVersion?: number; keyPoints?: string[]; topics?: string[]; speaker?:SpeakerProfile };
 type ProcessingTelemetry = { status?:string; progress?:number; stage?:string; cursor?:number; totalCues?:number; currentCue?:number; cueStart?:number|null; elapsedSeconds?:number; updatedAt?:string|null; retryAfter?:string|null; transientError?:string; keyPoints?:string[] };
 type ManualImportProgress = { progress:number; label:string; detail:string; currentCue?:number; totalCues?:number };
-type GuideItem = { time:number; title:string; summary:string; comment?:string };
+type GuideItem = Chapter;
 type Category = "Medical" | "Tech" | "Podcasts" | "Comedy" | "Education" | "Documentaries" | "Other";
 type TranslationMode = "legacy" | "google" | "professional" | "manual-pro";
 type VideoTapZone = "backward" | "center" | "forward";
@@ -364,19 +365,6 @@ function conciseGuideTitle(text:string,index:number){
   const sentence=clean.split(/[.!?]/)[0]?.trim()||clean;
   const short=sentence.length>74?`${sentence.slice(0,71).trim()}…`:sentence;
   return short||`Κύριο σημείο ${index+1}`;
-}
-function limitGuideItems(items:GuideItem[]) {
-  const clean=items.filter(item=>Number.isFinite(item.time)&&item.time>=15&&cleanGuideText(item.title).length>=2).sort((a,b)=>a.time-b.time);
-  if(clean.length<=5)return clean;
-  const last=clean.length-1;
-  const indexes=[0,Math.round(last*.25),Math.round(last*.5),Math.round(last*.75),last];
-  return [...new Set(indexes)].map(index=>clean[index]).slice(0,5);
-}
-function videoGuide(_captions:Captions|null|undefined,videoId?:string,creatorChapters:GuideItem[]=[]):GuideItem[] {
-  const creator=limitGuideItems(creatorChapters);
-  if(creator.length)return creator;
-  if(videoId&&EDITORIAL_GUIDES[videoId])return limitGuideItems(EDITORIAL_GUIDES[videoId]);
-  return [];
 }
 function loadingGuide(points:string[]) {
   return points.map(cleanGuideText).filter(Boolean).slice(0,5);
@@ -1510,7 +1498,8 @@ export default function GreekTubePlayer() {
     const sourceChannelUrl=selected.channelUrl||"";
     const providerWaiting=Boolean(processingTelemetry?.retryAfter&&new Date(processingTelemetry.retryAfter).getTime()>Date.now());
     const preparationStage=providerWaiting?tr("Προσωρινή καθυστέρηση — συνεχίζουμε αυτόματα"):progress>=100?tr("Οι ελληνικοί υπότιτλοι είναι έτοιμοι"):[...PREPARATION_STAGES_EL].reverse().find(stage=>progress>=stage.at)?.label||PREPARATION_STAGES_EL[0].label;
-    const guideItems=videoGuide(captions,selected.id,selected.creatorChapters||[]);
+    const {items:guideItems,source:guideSource}=chooseGuide(selected.creatorChapters ?? [], EDITORIAL_GUIDES[selected.id] ?? [],
+      captions?.videoId===selected.id ? captions.automaticChapters ?? [] : []);
     const preparingGuide=loadingGuide(loadingPoints);
     const nextVideos=state.videos.filter(video=>video.id!==selected.id&&video.progress<WATCHED_THRESHOLD).sort((a,b)=>b.addedAt.localeCompare(a.addedAt)).slice(0,4);
     const showPlayerCover=!playerReady||playerLoadFailed;
@@ -1721,7 +1710,7 @@ export default function GreekTubePlayer() {
             {proofModeRef.current&&selected.id===ALIGNMENT_PROOF_VIDEO_ID&&<AudioTimingCapturePanel videoId={selected.id} playerReady={playerReady} getPlayer={currentPlayer}/>}
             <div className="mobile-watch-summary"><p>{selected.channel} · {tr(CATEGORY_LABELS[selected.category])} · {selected.views||0} {tr("προβολές")}</p><section><span>{(speaker.name||selected.speakerName||selected.channel).slice(0,1)}</span><div><strong>{displaySpeakerName}</strong><small>{displaySpeakerRole}</small></div><button type="button" aria-label="Διαχείριση υποτίτλων" onClick={()=>setTranslationChoiceVideo(selected)}>CC</button><button type="button" aria-label="Επεξεργασία βίντεο" onClick={()=>void requestEdit(selected)}>✎</button><button type="button" aria-label="Αγαπημένο" className={selected.favorite?"active":""} onClick={()=>patchVideo(selected.id,{favorite:!selected.favorite})}>♡</button></section></div>
             <section className="moments"><div className="section-title"><h2>{tr("Αποθηκευμένες στιγμές")}</h2><small>{moments.length}</small></div>{moments.length===0?<p className="muted">{tr("Πάτησε M ή το κουμπί πάνω για να κρατήσεις ένα σημείο.")}</p>:moments.map(m=><article className="moment" key={m.id} onClick={()=>{if(!window.getSelection()?.toString().trim())seek(m.time)}}><time>{clock(m.time)}</time><div><strong>{m.note==="Αποθηκευμένη στιγμή"?momentLabel(m.excerpt,m.note):m.note}</strong><p>{m.excerpt}</p></div><div className="moment-actions"><button className="" aria-label={tr("Αναπαραγωγή")} data-tip={tr("Αναπαραγωγή")} onClick={e=>{e.stopPropagation();seek(m.time)}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>{tr("Αναπαραγωγή")}</span></button><button className="" aria-label={tr("Αντιγραφή συνδέσμου")} data-tip={tr("Αντιγραφή συνδέσμου")} onClick={e=>{e.stopPropagation();void copyMoment(m)}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg><span>{tr("Αντιγραφή συνδέσμου")}</span></button><button className="" aria-label={tr("Κοινοποίηση")} data-tip={tr("Κοινοποίηση")} onClick={e=>{e.stopPropagation();void shareMoment(m)}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg><span>{tr("Κοινοποίηση")}</span></button><button className="danger" aria-label={tr("Διαγραφή")} data-tip={tr("Διαγραφή")} onClick={e=>{e.stopPropagation();setState(s=>({...s,moments:s.moments.filter(x=>x.id!==m.id)}))}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg><span>{tr("Διαγραφή")}</span></button></div></article>)}</section>
-            {guideItems.length>0&&<section className={`video-guide editorial-guide ${guideOpen?"open":""}`}><button type="button" className="guide-toggle" data-tip={tr("Βασικά σημεία","Key points")} aria-expanded={guideOpen} onClick={()=>setGuideOpen(open=>!open)}><span><small>{selected.creatorChapters?.length?"YOUTUBE CHAPTERS":"EDITORIAL GUIDE"}</small><strong>{tr("Οδηγός βίντεο")}</strong></span><span className="guide-toggle-meta">{guideItems.length?`${guideItems.length} βασικά σημεία`:tr("Υπό επιμέλεια")}<i aria-hidden="true">⌄</i></span></button>{guideOpen&&<div className="guide-content"><p className="guide-intro">{selected.creatorChapters?.length?tr("Κεφάλαια που έχει ορίσει ο δημιουργός του βίντεο στο YouTube."):tr("Επιλεγμένα σημεία με σύντομη περίληψη και context ώστε να πηγαίνεις κατευθείαν στην ουσία.")}</p>{guideItems.length?<div className="guide-list editorial-guide-list">{guideItems.map((item,index)=><button key={`${item.time}-${index}`} onClick={()=>seek(item.time)}><time>{clock(item.time)}</time><span><strong>{item.title}</strong>{item.summary&&<small>{item.summary}</small>}{item.comment&&<em><b>{tr("Σχόλιο")}</b>{item.comment}</em>}</span><i aria-hidden="true">▶</i></button>)}</div>:<div className="guide-empty">{tr("Ο οδηγός δεν έχει ακόμη επιμεληθεί για αυτό το βίντεο. Δεν εμφανίζουμε αυτόματα raw subtitle fragments.")}</div>}</div>}</section>}
+            {guideItems.length>0&&<section className={`video-guide editorial-guide ${guideOpen?"open":""}`}><button type="button" className="guide-toggle" data-tip={tr("Βασικά σημεία","Key points")} aria-expanded={guideOpen} onClick={()=>setGuideOpen(open=>!open)}><span><small>{guideSource==="creator"?"YOUTUBE CHAPTERS":guideSource==="automatic"?tr("ΚΕΦΑΛΑΙΑ AI","AI CHAPTERS"):"EDITORIAL GUIDE"}</small><strong>{tr("Οδηγός βίντεο")}</strong></span><span className="guide-toggle-meta">{guideItems.length?`${guideItems.length} ${guideItems.length===1?tr("κεφάλαιο","chapter"):tr("κεφάλαια","chapters")}`:tr("Υπό επιμέλεια")}<i aria-hidden="true">⌄</i></span></button>{guideOpen&&<div className="guide-content"><p className="guide-intro">{guideSource==="automatic"?tr("Το AI χώρισε το βίντεο σε κεφάλαια με βάση τους υπότιτλους.","AI created these chapters from the subtitles."):guideSource==="creator"?tr("Κεφάλαια που έχει ορίσει ο δημιουργός του βίντεο στο YouTube."):tr("Επιλεγμένα σημεία με σύντομη περίληψη και context ώστε να πηγαίνεις κατευθείαν στην ουσία.")}</p>{guideItems.length?<div className="guide-list editorial-guide-list">{guideItems.map((item,index)=><button key={`${item.time}-${index}`} onClick={()=>seek(item.time)}><time>{clock(item.time)}</time><span><strong>{item.title}</strong>{item.summary&&<small>{item.summary}</small>}{item.comment&&<em><b>{tr("Σχόλιο")}</b>{item.comment}</em>}</span><i aria-hidden="true">▶</i></button>)}</div>:<div className="guide-empty">{tr("Ο οδηγός δεν έχει ακόμη επιμεληθεί για αυτό το βίντεο. Δεν εμφανίζουμε αυτόματα raw subtitle fragments.")}</div>}</div>}</section>}
             {nextVideos.length>0&&<section className="next-videos"><div className="section-title"><h2>{tr("Επόμενα βίντεο")}</h2><small data-gts-count={nextVideos.length}>{nextVideos.length}</small></div><div className="next-video-row">{nextVideos.map(video=><button key={video.id} onClick={()=>void openVideo(video,video.lastPosition)}><img src={`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`} alt=""/><span><strong>{appTitle(video)}</strong><small>{video.channel}</small></span></button>)}</div></section>}
           </div>
           {transcriptOpen&&<SubtitleTranscript track={displayTrack} time={playhead} follow={state.settings.autoScroll} highlight={state.settings.highlight} seek={seek} moment={beginMoment} quick={quickMomentAt} savedTimes={moments.map(m=>m.time)} close={()=>setTranscriptOpen(false)}/>}

@@ -1,3 +1,4 @@
+import { automaticGuide } from "../../video-chapters";
 import { database } from "@/db/postgres";
 import { TRANSCRIPT_VERSION } from "../shared-cache";
 import { publishTranscript } from "../transcript-blob";
@@ -14,6 +15,7 @@ const deps: DriveDeps = {
   call: async (system, input, maxTokens, model) => await foundationSubtitleJson(system, input, { maxTokens, model }),
   publish: async (state, built) => await publishTranscript(state.videoId, TRANSCRIPT_VERSION, { status: "ready", videoId: state.videoId,
     transcriptVersion: TRANSCRIPT_VERSION, title: state.meta.title, channel: state.meta.channel, duration: state.meta.duration, sourceLanguage: "en",
+    automaticChapters: automaticGuide(state.scopes ?? [], state.meta.duration),
     cues: built.greek, englishCues: built.english, subtitleTrack: built.reviewed }),
 };
 

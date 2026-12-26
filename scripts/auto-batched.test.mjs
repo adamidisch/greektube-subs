@@ -1,4 +1,5 @@
 // Run with: npm run test:auto-batched  (temporary local PostgreSQL, no production credentials, fake AI provider)
+import { automaticGuide } from '../app/video-chapters.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import pg from 'pg';
@@ -56,7 +57,9 @@ function makeProvider(options = {}) {
     if (options.failFirst === label && calls.by[label] === 1) throw new WordAuthoringProviderError(502, 30);
     if (label === 'brief') return { mainTopic: 'Η Sarah Myhill για την κόπωση', glossary: [] };
     if (label === 'translate') calls.translatedIds.push(...input.items.map(i => i.id));
-    if (label === 'translate') return { items: input.items.map(item => ({ id: item.id, texts: options.overBudget ? item.slots.map(slot => 'α'.repeat(slot.hardChars + 10)) : greekItem(item) })) };
+    if (label === 'translate') return { items: input.items.map(item => ({ id: item.id,
+      ...(options.chapters ? { chapter: { slot:1, title:'Το θέμα της συζήτησης', summary:'Η ομιλήτρια παρουσιάζει το θέμα της συζήτησης.' } } : {}),
+      texts: options.overBudget ? item.slots.map(slot => 'α'.repeat(slot.hardChars + 10)) : greekItem(item) })) };
     if (label === 'repair' && options.stubbornRepair && calls.by.repair <= (options.stubbornRounds ?? 1)) return { items: input.items.map(item => ({ id: item.id, texts: item.slots.map(slot => 'α'.repeat(slot.hardChars + 8)) })) };
     if (label === 'repair' || label === 'review-repair') return { items: input.items.map(item => ({ id: item.id, texts: greekItem(item) })) };
     if (label === 'review') return { items: input.items.map(item => {
@@ -140,10 +143,11 @@ let readyA;
 // C. Retries are counted and checked against the remaining budget (sample cap: 6 calls).
 {
   await sql('DELETE FROM usage_budget');
-  const p = makeProvider({ failFirst: 'translate' }), d = deps(p);
+  const p = makeProvider({ failFirst: 'translate', chapters: true }), d = deps(p);
   const state = await startRun(d, 'AAAAAAAAAAA', 'sample', short);
   await drive(d, state.runId);
   const saved = await dbState(state.runId);
+  assert.ok(saved.scopes.every(s => !s.chapter), 'samples discard chapters');
   assert.equal(saved.usage.retries, 1); assert.equal(saved.usage.failedCalls, 1);
   assert.equal(saved.usage.calls, p.calls.total, 'the failed call and its retry both count');
   assert.ok(p.calls.total <= RUN_LIMITS.sample.calls);
@@ -215,13 +219,18 @@ let readyA;
 // H. A short full run completes and hands a verified auto_checked track to the publisher.
 {
   published.length = 0;
-  const p = makeProvider(), d = deps(p);
+  const p = makeProvider({chapters:true}), d = deps(p);
   const state = await startRun(d, 'FFFFFFFFFFF', 'full', { ...short, videoId: 'FFFFFFFFFFF' });
   await drive(d, state.runId);
   const saved = await dbState(state.runId);
   assert.equal(saved.status, 'published', saved.stopReason || saved.lastError);
   assert.equal(published.length, 1);
   assert.equal(published[0].built.reviewed.approvalLevel, 'auto_checked');
+  const chapters = automaticGuide(saved.scopes, saved.meta.duration);
+  assert.equal(chapters.length, 1, 'repeated titles are suppressed after a round trip through storage');
+  assert.equal(chapters[0].time, short.events[0][0]/1000, 'start comes from the source word');
+  assert.equal(automaticGuide(published[0].state.scopes, saved.meta.duration)[0].time, chapters[0].time);
+  assert.deepEqual(Object.keys(p.calls.by).sort(), ['brief','review','translate']);
   assert.ok(saved.usage.writes <= 10 && saved.usage.calls <= 30);
 }
 

@@ -1,3 +1,4 @@
+import { chapterForSlot, type Chapter } from "../../video-chapters.ts";
 import { createHash, randomUUID } from "node:crypto";
 import type { SubtitleAudioEvidence } from "../../subtitle-audio-evidence.ts";
 import { auditSubtitleEvents, PAUSE_BORROW_MS, type SubtitleEvent, type TimedCue } from "../../subtitle-track.ts";
@@ -46,6 +47,7 @@ export type UsageMetric = keyof typeof MONTHLY_LIMITS;
  *  real gate is the final display event after slots are joined (17 CPS, 2×42, 1–7 s). */
 export type Slot = { firstWordId: string; lastWordId: string; english: string; seconds: number; maxChars: number; hardChars: number };
 export type ScopeState = {
+  chapter?: Chapter;
   id: string; range: [number, number]; status: "pending" | "ready" | "flagged"; issue?: string; healedIssue?: string; attempts?: number;
   texts?: string[]; healed?: number; numberFixes?: NumberFix[]; ownerApproved?: boolean; budgetRepairs?: number; reviewRepairs?: number; reviewRetries?: number; result?: WordAuthoringResult;
 };
@@ -152,7 +154,13 @@ Count characters before you answer; if a text is above hardChars, shorten it. Ne
 Translate every item completely and faithfully. Write exactly one Greek text per slot, in order: meaning may flow from
 one slot into the next, but each text must render the words of its own slot. Never leave a slot empty. Use precedingEnglish/followingEnglish only as context.
 ${REFERENCE_RULES}
-Return JSON only: {"items":[{"id":"S001","texts":["...","..."]}]}.`;
+If includeChapters is true, optionally add a chapter to the item where a substantial new topic starts.
+Use precedingEnglish to avoid repeating a topic across batches. Skip small asides, ads and introductions.
+Choose at most three chapters per batch. For each, use the 1-based slot number where the topic begins in that item.
+Write a concise natural Greek title (4–64 characters) and one neutral Greek sentence (10–180 characters)
+summarizing only what the speaker says. Never add advice, external facts, links or timestamps.
+Omit chapter when unsure. Prioritize completing all texts.
+Return JSON only: {"items":[{"id":"S001","texts":["...","..."],"chapter":{"slot":1,"title":"...","summary":"..."}}]}.`;
 
 export const BATCH_BUDGET_REPAIR_PROMPT = `You are the GreekTube subtitle editor. Each item lists the Greek texts of consecutive
 subtitle slots with the English words of each slot, maxChars (target), hardChars (absolute maximum), overBy (characters
@@ -230,7 +238,7 @@ export function newRun(videoId: string, kind: RunState["kind"], run: RunSource, 
     // Paid work is never bought twice: finished scopes carry over as they are, unfinished ones keep their saved texts
     // and are measured and reviewed again under the current rules.
     state.scopes = previous.scopes?.filter(s => s.range[0] >= range[0] && s.range[1] <= range[1])
-      .map(s => s.status === "ready" && s.result ? { ...s } : { id: s.id, range: s.range, status: "pending" as const, ...(s.texts ? { texts: [...s.texts] } : {}) });
+      .map(s => s.status === "ready" && s.result ? { ...s } : { id: s.id, range: s.range, status: "pending" as const, ...(s.texts ? { texts: [...s.texts], chapter: s.chapter } : {}) });
   }
   return state;
 }
@@ -383,10 +391,21 @@ export async function advanceBatch(state: RunState, ctx: Ctx) {
   if (untranslated.length) {
     const items = untranslated.map(scope => { const packet = packetFor(ctx, state, scope);
       return { id: scope.id, precedingEnglish: packet.readOnlyContext.precedingEnglish, followingEnglish: packet.readOnlyContext.followingEnglish, slots: slotView(slotsFor(packet)) }; });
-    const response = await ai(state, ctx, "translate", BATCH_TRANSLATE_PROMPT, { globalBrief, items }, 6000);
+    const response = await ai(state, ctx, "translate", BATCH_TRANSLATE_PROMPT, { globalBrief, items, includeChapters: state.kind === "full" }, 6000);
+    let chapterCount = 0;
     for (const scope of untranslated) {
-      const texts = textsFrom(response, scope.id, slotsFor(packetFor(ctx, state, scope)).length);
-      if (texts) scope.texts = texts;
+      const packet = packetFor(ctx, state, scope);
+      const slots = slotsFor(packet);
+      const texts = textsFrom(response, scope.id, slots.length);
+      if (texts) {
+        scope.texts = texts;
+        const proposal = itemFrom(response, scope.id)?.chapter;
+        if (state.kind === "full" && proposal && chapterCount < 3) {
+          const times = new Map(packet.words.map(word => [word.wordId, word.startMs]));
+          scope.chapter = chapterForSlot(proposal, slots.map(slot => times.get(slot.firstWordId) ?? NaN));
+          if (scope.chapter) chapterCount++;
+        }
+      }
       else if ((scope.attempts = (scope.attempts ?? 0) + 1) >= 2) { scope.status = "flagged"; scope.issue = "Η μετάφραση δεν επέστρεψε σωστή μορφή."; }
     }
   }
