@@ -1,0 +1,30 @@
+.modal .gt-draft {
+  --draft-line:rgba(164,165,190,.24);
+  --draft-accent:#c2baff;
+  --draft-note:#f2cd88;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:12px;
+  padding:clamp(14px,4vw,22px);
+  font:400 14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  overflow-wrap:anywhere;
+}
+html[data-theme="light"] .modal .gt-draft {--draft-accent:#5140ae;--draft-note:#844908}
+.modal .gt-draft :is(p,label,summary) {margin:0;font:inherit;color:inherit}
+.modal .gt-draft :is(small,span) {font-size:13px;opacity:.85}
+.modal .gt-draft a {color:var(--draft-accent);font-weight:600;text-decoration:none;padding:9px 0}
+.modal .gt-draft button {min-width:36px;min-height:36px;font-size:14px;padding:8px 13px}
+.modal .gt-draft .gt-draft-row,.modal .gt-draft .gt-draft-check {display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.modal .gt-draft .gt-draft-row:empty {display:none}
+.modal .gt-draft .gt-draft-check {justify-content:flex-start;flex-wrap:nowrap;min-height:40px;cursor:pointer}
+.modal .gt-draft input[type=checkbox] {appearance:auto;flex:none;width:18px;height:18px;accent-color:#7566df}
+.modal .gt-draft textarea {display:block;box-sizing:border-box;margin:5px 0 0;width:100%;padding:10px 12px;border:1px solid var(--draft-line);border-radius:11px;resize:vertical;font:inherit;color:inherit;background:rgba(140,140,170,.07)}
+.modal .gt-draft :focus-visible {outline:2px solid var(--draft-accent);outline-offset:2px}
+.modal .gt-draft :is([role=alert],.gt-draft-note) {color:var(--draft-note);border-inline-start:2px solid currentColor;padding-inline-start:10px}
+.modal .gt-draft progress {width:100%;accent-color:#8879ef}
+.modal .gt-draft summary {cursor:pointer;color:var(--draft-accent)}
+.modal .gt-draft details p {margin-top:8px}
+@media (max-width:640px), (pointer:coarse) {
+  .modal .gt-draft textarea {font-size:16px}
+  .modal .gt-draft button {min-height:44px;min-width:44px}
+}

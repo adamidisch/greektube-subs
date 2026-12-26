@@ -82,12 +82,10 @@ export async function runStep(deps: DriveDeps, runId: string) {
         try {
           const built = publicationPackage(state, run, "deepseek-v4-pro");
           if (built.issues) { state.issues = built.issues; await finish("held", "Ο έλεγχος αριθμών βρήκε διαφορές."); break; }
-          // Suspicious points wait for the owner; a clean video is published on its own.
+          // A full run always waits for explicit owner approval.
           if (built.suspects.length) { state.issues = built.suspects.slice(0, 200); await finish("held", `Υπάρχουν ${built.suspects.length} σημεία που θέλουν έλεγχο.`); break; }
-          if (!await deps.publish(state, built)) throw Error("Η δημοσίευση σε Neon και GitHub δεν ολοκληρώθηκε.");
-          state.published = { events: built.reviewed!.events.length, fastPages: built.reviewed!.audit.fastPages, shortPages: built.reviewed!.audit.shortPages };
-          await finish("published");
-        } catch (error) { state.lastError = error instanceof Error ? error.message : "Η δημοσίευση απέτυχε."; await finish("held", state.lastError); }
+          await finish("held", "Οι υπότιτλοι περιμένουν έγκριση διαχειριστή.");
+        } catch (error) { state.lastError = error instanceof Error ? error.message : "Ο έλεγχος απέτυχε."; await finish("held", state.lastError); }
         break;
       }
       await save(); // this batch's progress: one write

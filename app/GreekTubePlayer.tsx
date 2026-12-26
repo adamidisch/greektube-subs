@@ -1,5 +1,6 @@
 "use client";
 
+import { chooseGuide, type Chapter } from "./video-chapters";
 import {DeleteVideo} from "./DeleteVideo";
 import DetailsSrtImport from "./DetailsSrtImport";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -23,7 +24,7 @@ import {auditSubtitleEvents,displaySubtitleTrack,legacySubtitleTrack,subtitleEve
 import SubtitleTranscript from "./SubtitleTranscript";
 import {APP_LANGUAGE_EVENT,APP_LANGUAGE_KEY,getAppLanguage,setAppLanguage,tr,useAppLanguage,type AppLanguage} from "./app-language";
 import {SESSION_ENDING_EVENT,SESSION_ENDED_KEY} from "./session-client";
-import AutoSubtitlesFlow,{useCaptureExtension} from "./AutoSubtitlesFlow";
+import DraftReview from "./DraftReview";
 import {
   ALIGNMENT_PROOF_CAPTIONS,
   ALIGNMENT_PROOF_QUERY_VALUE,
@@ -35,10 +36,10 @@ import {
 
 type Cue = { start: number; duration: number; text: string };
 type SpeakerProfile = { name:string; role:string; importance:string; currentWork:string; highlights:string[] };
-type Captions = { videoId: string; title: string; originalTitle?:string; channel: string; channelUrl?:string; originalVideoUrl?:string; cues: Cue[]; englishCues?:Cue[]; subtitleTrack?:SubtitleTrack; duration?: number; transcriptVersion?: number; keyPoints?: string[]; topics?: string[]; speaker?:SpeakerProfile };
+type Captions = { automaticChapters?: Chapter[]; videoId: string; title: string; originalTitle?:string; channel: string; channelUrl?:string; originalVideoUrl?:string; cues: Cue[]; englishCues?:Cue[]; subtitleTrack?:SubtitleTrack; duration?: number; transcriptVersion?: number; keyPoints?: string[]; topics?: string[]; speaker?:SpeakerProfile };
 type ProcessingTelemetry = { status?:string; progress?:number; stage?:string; cursor?:number; totalCues?:number; currentCue?:number; cueStart?:number|null; elapsedSeconds?:number; updatedAt?:string|null; retryAfter?:string|null; transientError?:string; keyPoints?:string[] };
 type ManualImportProgress = { progress:number; label:string; detail:string; currentCue?:number; totalCues?:number };
-type GuideItem = { time:number; title:string; summary:string; comment?:string };
+type GuideItem = Chapter;
 type Category = "Medical" | "Tech" | "Podcasts" | "Comedy" | "Education" | "Documentaries" | "Other";
 type TranslationMode = "legacy" | "google" | "professional" | "manual-pro";
 type VideoTapZone = "backward" | "center" | "forward";
@@ -365,19 +366,6 @@ function conciseGuideTitle(text:string,index:number){
   const short=sentence.length>74?`${sentence.slice(0,71).trim()}…`:sentence;
   return short||`Κύριο σημείο ${index+1}`;
 }
-function limitGuideItems(items:GuideItem[]) {
-  const clean=items.filter(item=>Number.isFinite(item.time)&&item.time>=15&&cleanGuideText(item.title).length>=2).sort((a,b)=>a.time-b.time);
-  if(clean.length<=5)return clean;
-  const last=clean.length-1;
-  const indexes=[0,Math.round(last*.25),Math.round(last*.5),Math.round(last*.75),last];
-  return [...new Set(indexes)].map(index=>clean[index]).slice(0,5);
-}
-function videoGuide(_captions:Captions|null|undefined,videoId?:string,creatorChapters:GuideItem[]=[]):GuideItem[] {
-  const creator=limitGuideItems(creatorChapters);
-  if(creator.length)return creator;
-  if(videoId&&EDITORIAL_GUIDES[videoId])return limitGuideItems(EDITORIAL_GUIDES[videoId]);
-  return [];
-}
 function loadingGuide(points:string[]) {
   return points.map(cleanGuideText).filter(Boolean).slice(0,5);
 }
@@ -432,7 +420,12 @@ export default function GreekTubePlayer() {
   const closeSpeakerBio=useCallback(()=>setSpeakerBioOpen(false),[]);
   const [modal,setModal]=useState(false);
   const [autoVideo,setAutoVideo]=useState<Video|null>(null);
-  const {ready:captureReady}=useCaptureExtension();
+  const [draftLogin,setDraftLogin]=useState(false);
+  const draftDirty=useRef(false);
+  function closeDraft(){
+    if(draftDirty.current&&!window.confirm(tr("Να κλείσει το προσχέδιο χωρίς αποθήκευση των αλλαγών;","Discard unsaved changes?")))return;
+    draftDirty.current=false;setAutoVideo(null);
+  }
   const [addRequest,setAddRequest]=useState(false);
   const [syncRequest,setSyncRequest]=useState(false);
   const [syncing,setSyncing]=useState(false);
@@ -1481,15 +1474,6 @@ export default function GreekTubePlayer() {
     }catch{}
   }
   function goHome(){close();setView("library");setMobileMenu(false);}
-  async function rebuildTranslation(video:Video){
-    localStorage.removeItem(`greektube-transcript:${video.id}:v3`);
-    localStorage.removeItem(`greektube-transcript:${video.id}:v12`);
-    setEditingVideo(null);
-    player.current?.destroy();
-    player.current=null;
-    await openVideo(video,video.lastPosition,false,true);
-  }
-
   if(linkPending&&!selected)return <main className="app-shell route-loading-shell route-startup" role="status" aria-busy="true" aria-label={tr("Φόρτωση","Loading")}><img src="/gtslogo.svg?v=7820" alt="" width={56} height={56}/><span className="gt-splash-name">GreekTube <b>Subs</b></span><i className="gt-splash-bar" aria-hidden="true"/></main>;
 
   if(linkUnavailable&&!selected)return <main className="app-shell route-loading-shell" role="alert"><img src="/gtslogo.svg" alt="" width={32} height={32}/><span>{tr("Το βίντεο δεν είναι διαθέσιμο.","This video is unavailable.")}</span><button className="secondary" onClick={()=>location.reload()}>{tr("Επανάληψη")}</button><button className="primary" onClick={()=>{setLinkUnavailable(false);goHome();}}>{tr("Βιβλιοθήκη")}</button></main>;
@@ -1510,7 +1494,8 @@ export default function GreekTubePlayer() {
     const sourceChannelUrl=selected.channelUrl||"";
     const providerWaiting=Boolean(processingTelemetry?.retryAfter&&new Date(processingTelemetry.retryAfter).getTime()>Date.now());
     const preparationStage=providerWaiting?tr("Προσωρινή καθυστέρηση — συνεχίζουμε αυτόματα"):progress>=100?tr("Οι ελληνικοί υπότιτλοι είναι έτοιμοι"):[...PREPARATION_STAGES_EL].reverse().find(stage=>progress>=stage.at)?.label||PREPARATION_STAGES_EL[0].label;
-    const guideItems=videoGuide(captions,selected.id,selected.creatorChapters||[]);
+    const {items:guideItems,source:guideSource}=chooseGuide(selected.creatorChapters ?? [], EDITORIAL_GUIDES[selected.id] ?? [],
+      captions?.videoId===selected.id ? captions.automaticChapters ?? [] : []);
     const preparingGuide=loadingGuide(loadingPoints);
     const nextVideos=state.videos.filter(video=>video.id!==selected.id&&video.progress<WATCHED_THRESHOLD).sort((a,b)=>b.addedAt.localeCompare(a.addedAt)).slice(0,4);
     const showPlayerCover=!playerReady||playerLoadFailed;
@@ -1648,8 +1633,8 @@ export default function GreekTubePlayer() {
           {detailsSrtError&&<p className="form-error" role="alert">{detailsSrtError}</p>}
           <div className="video-details-option">
             <small>{upperGreekLabel(tr("Αυτόματη μετάφραση"))}</small>
-            <p>{tr("Η αυτόματη μετάφραση ελέγχεται πριν από τη δημοσίευση. Ο ακουστικός έλεγχος εμφανίζεται ξεχωριστά.","Automatic translation is checked before publication. Audio review is reported separately.")}</p>
-            <button type="button" className="secondary" onClick={()=>{const next={...selected,translationMode:"professional" as TranslationMode};patchVideo(selected.id,{translationMode:"professional"});if(captureReady===true){setAutoVideo(next);return;}void openVideo(next,selected.lastPosition,false,true);}}>{tr("Ξεκίνα αυτόματη μετάφραση")}</button>
+            <p>{tr("Ο διαχειριστής ελέγχει το ιδιωτικό προσχέδιο πριν από τη δημοσίευση.","An admin reviews the private draft before publication.")}</p>
+            <button type="button" className="secondary" onClick={()=>{setAutoVideo(selected);}}>{tr("Άνοιγμα προσχεδίου","Open draft")}</button>
           </div>
         </section>
       </section>}
@@ -1721,7 +1706,7 @@ export default function GreekTubePlayer() {
             {proofModeRef.current&&selected.id===ALIGNMENT_PROOF_VIDEO_ID&&<AudioTimingCapturePanel videoId={selected.id} playerReady={playerReady} getPlayer={currentPlayer}/>}
             <div className="mobile-watch-summary"><p>{selected.channel} · {tr(CATEGORY_LABELS[selected.category])} · {selected.views||0} {tr("προβολές")}</p><section><span>{(speaker.name||selected.speakerName||selected.channel).slice(0,1)}</span><div><strong>{displaySpeakerName}</strong><small>{displaySpeakerRole}</small></div><button type="button" aria-label="Διαχείριση υποτίτλων" onClick={()=>setTranslationChoiceVideo(selected)}>CC</button><button type="button" aria-label="Επεξεργασία βίντεο" onClick={()=>void requestEdit(selected)}>✎</button><button type="button" aria-label="Αγαπημένο" className={selected.favorite?"active":""} onClick={()=>patchVideo(selected.id,{favorite:!selected.favorite})}>♡</button></section></div>
             <section className="moments"><div className="section-title"><h2>{tr("Αποθηκευμένες στιγμές")}</h2><small>{moments.length}</small></div>{moments.length===0?<p className="muted">{tr("Πάτησε M ή το κουμπί πάνω για να κρατήσεις ένα σημείο.")}</p>:moments.map(m=><article className="moment" key={m.id} onClick={()=>{if(!window.getSelection()?.toString().trim())seek(m.time)}}><time>{clock(m.time)}</time><div><strong>{m.note==="Αποθηκευμένη στιγμή"?momentLabel(m.excerpt,m.note):m.note}</strong><p>{m.excerpt}</p></div><div className="moment-actions"><button className="" aria-label={tr("Αναπαραγωγή")} data-tip={tr("Αναπαραγωγή")} onClick={e=>{e.stopPropagation();seek(m.time)}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>{tr("Αναπαραγωγή")}</span></button><button className="" aria-label={tr("Αντιγραφή συνδέσμου")} data-tip={tr("Αντιγραφή συνδέσμου")} onClick={e=>{e.stopPropagation();void copyMoment(m)}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg><span>{tr("Αντιγραφή συνδέσμου")}</span></button><button className="" aria-label={tr("Κοινοποίηση")} data-tip={tr("Κοινοποίηση")} onClick={e=>{e.stopPropagation();void shareMoment(m)}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg><span>{tr("Κοινοποίηση")}</span></button><button className="danger" aria-label={tr("Διαγραφή")} data-tip={tr("Διαγραφή")} onClick={e=>{e.stopPropagation();setState(s=>({...s,moments:s.moments.filter(x=>x.id!==m.id)}))}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg><span>{tr("Διαγραφή")}</span></button></div></article>)}</section>
-            {guideItems.length>0&&<section className={`video-guide editorial-guide ${guideOpen?"open":""}`}><button type="button" className="guide-toggle" data-tip={tr("Βασικά σημεία","Key points")} aria-expanded={guideOpen} onClick={()=>setGuideOpen(open=>!open)}><span><small>{selected.creatorChapters?.length?"YOUTUBE CHAPTERS":"EDITORIAL GUIDE"}</small><strong>{tr("Οδηγός βίντεο")}</strong></span><span className="guide-toggle-meta">{guideItems.length?`${guideItems.length} βασικά σημεία`:tr("Υπό επιμέλεια")}<i aria-hidden="true">⌄</i></span></button>{guideOpen&&<div className="guide-content"><p className="guide-intro">{selected.creatorChapters?.length?tr("Κεφάλαια που έχει ορίσει ο δημιουργός του βίντεο στο YouTube."):tr("Επιλεγμένα σημεία με σύντομη περίληψη και context ώστε να πηγαίνεις κατευθείαν στην ουσία.")}</p>{guideItems.length?<div className="guide-list editorial-guide-list">{guideItems.map((item,index)=><button key={`${item.time}-${index}`} onClick={()=>seek(item.time)}><time>{clock(item.time)}</time><span><strong>{item.title}</strong>{item.summary&&<small>{item.summary}</small>}{item.comment&&<em><b>{tr("Σχόλιο")}</b>{item.comment}</em>}</span><i aria-hidden="true">▶</i></button>)}</div>:<div className="guide-empty">{tr("Ο οδηγός δεν έχει ακόμη επιμεληθεί για αυτό το βίντεο. Δεν εμφανίζουμε αυτόματα raw subtitle fragments.")}</div>}</div>}</section>}
+            {guideItems.length>0&&<section className={`video-guide editorial-guide ${guideOpen?"open":""}`}><button type="button" className="guide-toggle" data-tip={tr("Βασικά σημεία","Key points")} aria-expanded={guideOpen} onClick={()=>setGuideOpen(open=>!open)}><span><small>{guideSource==="creator"?"YOUTUBE CHAPTERS":guideSource==="automatic"?tr("ΚΕΦΑΛΑΙΑ AI","AI CHAPTERS"):"EDITORIAL GUIDE"}</small><strong>{tr("Οδηγός βίντεο")}</strong></span><span className="guide-toggle-meta">{guideItems.length?`${guideItems.length} ${guideItems.length===1?tr("κεφάλαιο","chapter"):tr("κεφάλαια","chapters")}`:tr("Υπό επιμέλεια")}<i aria-hidden="true">⌄</i></span></button>{guideOpen&&<div className="guide-content"><p className="guide-intro">{guideSource==="automatic"?tr("Το AI χώρισε το βίντεο σε κεφάλαια με βάση τους υπότιτλους.","AI created these chapters from the subtitles."):guideSource==="creator"?tr("Κεφάλαια που έχει ορίσει ο δημιουργός του βίντεο στο YouTube."):tr("Επιλεγμένα σημεία με σύντομη περίληψη και context ώστε να πηγαίνεις κατευθείαν στην ουσία.")}</p>{guideItems.length?<div className="guide-list editorial-guide-list">{guideItems.map((item,index)=><button key={`${item.time}-${index}`} onClick={()=>seek(item.time)}><time>{clock(item.time)}</time><span><strong>{item.title}</strong>{item.summary&&<small>{item.summary}</small>}{item.comment&&<em><b>{tr("Σχόλιο")}</b>{item.comment}</em>}</span><i aria-hidden="true">▶</i></button>)}</div>:<div className="guide-empty">{tr("Ο οδηγός δεν έχει ακόμη επιμεληθεί για αυτό το βίντεο. Δεν εμφανίζουμε αυτόματα raw subtitle fragments.")}</div>}</div>}</section>}
             {nextVideos.length>0&&<section className="next-videos"><div className="section-title"><h2>{tr("Επόμενα βίντεο")}</h2><small data-gts-count={nextVideos.length}>{nextVideos.length}</small></div><div className="next-video-row">{nextVideos.map(video=><button key={video.id} onClick={()=>void openVideo(video,video.lastPosition)}><img src={`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`} alt=""/><span><strong>{appTitle(video)}</strong><small>{video.channel}</small></span></button>)}</div></section>}
           </div>
           {transcriptOpen&&<SubtitleTranscript track={displayTrack} time={playhead} follow={state.settings.autoScroll} highlight={state.settings.highlight} seek={seek} moment={beginMoment} quick={quickMomentAt} savedTimes={moments.map(m=>m.time)} close={()=>setTranscriptOpen(false)}/>}
@@ -1736,10 +1721,10 @@ export default function GreekTubePlayer() {
         video={translationChoiceVideo}
         close={()=>setTranslationChoiceVideo(null)}
         backToLibrary={()=>{setTranslationChoiceVideo(null);setProImportVideo(null);goHome();}}
-        onQuick={()=>{const next={...translationChoiceVideo,translationMode:"professional" as TranslationMode};setTranslationChoiceVideo(null);patchVideo(translationChoiceVideo.id,{translationMode:"professional"});if(captureReady===true)setAutoVideo(next);else void rebuildTranslation(next);}}
+        onQuick={()=>{setAutoVideo(translationChoiceVideo);setTranslationChoiceVideo(null);}}
         onOpenManual={()=>void requestManualImport(translationChoiceVideo)}
       />}
-      {autoVideo&&<Modal title={tr("Αυτόματοι υπότιτλοι")} close={()=>setAutoVideo(null)}><AutoSubtitlesFlow videoId={autoVideo.id} start openVideo={()=>{const video=autoVideo;setAutoVideo(null);void openVideo(video);}}/></Modal>}
+      {autoVideo&&(draftLogin?<EditPassword close={()=>{setDraftLogin(false);setAutoVideo(null);}} authorized={()=>setDraftLogin(false)}/>:<Modal title={tr("Ιδιωτικό προσχέδιο","Private draft")} close={closeDraft}><DraftReview dirty={draftDirty} key={autoVideo.id} videoId={autoVideo.id} onLogin={()=>setDraftLogin(true)}/></Modal>)}
       {modal&&<AddVideo removedIds={deletedIds.current} existingIds={state.videos.map(video=>video.id)} close={()=>setModal(false)} onAuto={video=>setAutoVideo(video)} add={async(video,translate,openProImport)=>{const next={...stateRef.current,videos:[video,...stateRef.current.videos.filter(item=>item.id!==video.id)]};const saved=await saveStateToServer(next,false,true);if(!saved?.ok||!saved.sharedSaved)throw new Error(saved?.error||tr("Δεν αποθηκεύτηκε η κοινή βιβλιοθήκη."));setState(next);setModal(false);if(translate||openProImport){setTranslationChoiceVideo(video);return;}}}/>}
       {addRequest&&<EditPassword close={()=>setAddRequest(false)} authorized={()=>{setAddRequest(false);window.setTimeout(()=>void syncLibraryToServer(),350);setModal(true);}}/>}
       {syncRequest&&<EditPassword close={()=>setSyncRequest(false)} authorized={()=>{setSyncRequest(false);window.setTimeout(()=>void syncLibraryToServer(),350);}}/>}
@@ -1775,7 +1760,7 @@ export default function GreekTubePlayer() {
       {hydrated&&filtered.length===0&&<div className="empty polished-empty"><b>⌕</b><h2>{tr("Δεν βρέθηκαν βίντεο")}</h2><p>{tr("Δοκίμασε διαφορετική κατηγορία, ομιλητή ή λέξη αναζήτησης.")}</p></div>}
       <SiteFooter />
     </>
-    {autoVideo&&<Modal title={tr("Αυτόματοι υπότιτλοι")} close={()=>setAutoVideo(null)}><AutoSubtitlesFlow videoId={autoVideo.id} start openVideo={()=>{const video=autoVideo;setAutoVideo(null);void openVideo(video);}}/></Modal>}
+    {autoVideo&&(draftLogin?<EditPassword close={()=>{setDraftLogin(false);setAutoVideo(null);}} authorized={()=>setDraftLogin(false)}/>:<Modal title={tr("Ιδιωτικό προσχέδιο","Private draft")} close={closeDraft}><DraftReview dirty={draftDirty} key={autoVideo.id} videoId={autoVideo.id} onLogin={()=>setDraftLogin(true)}/></Modal>)}
     {modal&&<AddVideo removedIds={deletedIds.current} existingIds={state.videos.map(video=>video.id)} close={()=>setModal(false)} onAuto={video=>setAutoVideo(video)} add={async(video,translate,openProImport)=>{const next={...stateRef.current,videos:[video,...stateRef.current.videos.filter(item=>item.id!==video.id)]};const saved=await saveStateToServer(next,false,true);if(!saved?.ok||!saved.sharedSaved)throw new Error(saved?.error||tr("Δεν αποθηκεύτηκε η κοινή βιβλιοθήκη."));setState(next);setModal(false);if(translate||openProImport){setTranslationChoiceVideo(video);return;}}}/>}
     {addRequest&&<EditPassword close={()=>setAddRequest(false)} authorized={()=>{setAddRequest(false);window.setTimeout(()=>void syncLibraryToServer(),350);setModal(true);}}/>}
     {syncRequest&&<EditPassword close={()=>setSyncRequest(false)} authorized={()=>{setSyncRequest(false);window.setTimeout(()=>void syncLibraryToServer(),350);}}/>}
@@ -1783,7 +1768,7 @@ export default function GreekTubePlayer() {
     {editingVideo&&<EditVideo removed={pending=>finishRemoval(editingVideo.id,pending)} video={editingVideo} close={()=>setEditingVideo(null)} save={patch=>{patchVideo(editingVideo.id,{...patch,metadataVersion:6});setEditingVideo(null);}} rebuild={()=>{const video=editingVideo;setEditingVideo(null);setTranslationChoiceVideo(video);}}/>}
     {manualImportRequest&&<EditPassword close={()=>setManualImportRequest(null)} authorized={()=>{setProImportVideo(manualImportRequest);setManualImportRequest(null);}}/>}
     {proImportVideo&&<ManualTranslateModal video={proImportVideo} authorizationRequired={()=>{setManualImportRequest(proImportVideo);setProImportVideo(null);}} close={()=>setProImportVideo(null)} done={async result=>{localStorage.setItem(`greektube-transcript:${proImportVideo.id}:v12`,JSON.stringify(result));patchVideo(proImportVideo.id,{captions:result.cues,translationMode:"manual-pro",title:isGreekTitle(proImportVideo.title)?proImportVideo.title:result.title||proImportVideo.title,originalTitle:proImportVideo.originalTitle||result.originalTitle});const video={...proImportVideo,captions:result.cues,translationMode:"manual-pro" as TranslationMode};setProImportVideo(null);setTranslationChoiceVideo(null);await openVideo(video,undefined,false,false,result);}}/>}
-    {translationChoiceVideo&&<TranslationChoiceModal video={translationChoiceVideo} close={()=>setTranslationChoiceVideo(null)} backToLibrary={()=>{setTranslationChoiceVideo(null);setProImportVideo(null);goHome();}} onQuick={()=>{const next={...translationChoiceVideo,translationMode:"professional" as TranslationMode};setTranslationChoiceVideo(null);patchVideo(translationChoiceVideo.id,{translationMode:"professional"});if(captureReady===true)setAutoVideo(next);else void rebuildTranslation(next);}} onOpenManual={()=>void requestManualImport(translationChoiceVideo)}/>}
+    {translationChoiceVideo&&<TranslationChoiceModal video={translationChoiceVideo} close={()=>setTranslationChoiceVideo(null)} backToLibrary={()=>{setTranslationChoiceVideo(null);setProImportVideo(null);goHome();}} onQuick={()=>{setAutoVideo(translationChoiceVideo);setTranslationChoiceVideo(null);}} onOpenManual={()=>void requestManualImport(translationChoiceVideo)}/>}
   </main>
   {settingsFromLibrary&&<div className="settings-screen-layer" role="dialog" aria-modal="true" aria-label="Ρυθμίσεις"><div className="app-shell viewer settings-from-library settings-screen-shell"><header className="app-header"><button className="ghost back-library" data-tip={tr("Επιστροφή στη βιβλιοθήκη","Back to library")} autoFocus onClick={returnToLibrary}><span aria-hidden="true">‹</span> {tr("Βιβλιοθήκη")}</button><Brand home={goHome}/><div className="gts-header-actions"><div className="gts-theme-slot"/><button className="icon-button active" aria-label="Ρυθμίσεις" onClick={returnToLibrary}><SettingsIcon/></button><div className="gts-profile-slot"/></div></header><div className="settings-screen-scroll"><SettingsPage settings={state.settings} update={patchSettings} close={returnToLibrary} speeds={PLAYBACK_SPEEDS}/></div></div></div>}
   </>;
@@ -2057,7 +2042,7 @@ function TranslationChoiceModal({video,close,backToLibrary,onQuick,onOpenManual}
           <span className="mode-icon"><AutoTranslateIcon/></span>
           <h3>Auto Translate</h3>
           <p>{tr("Αυτόματη μετάφραση με έλεγχο περιεχομένου και αναγνωσιμότητας. Ο συγχρονισμός με τον ήχο χρειάζεται ξεχωριστή επιβεβαίωση.","Automatic translation with content and readability checks. Audio timing requires separate verification.")}</p>
-          <button type="button" className="primary" onClick={onQuick}>{tr("Ξεκίνα αυτόματη μετάφραση")}</button>
+          <button type="button" className="primary" onClick={onQuick}>{tr("Άνοιγμα προσχεδίου","Open draft")}</button>
         </section>
         <section className="translation-choice-card manual">
           <span className="mode-icon"><ManualTranslateIcon/></span>
@@ -2076,20 +2061,19 @@ function TranslationChoiceModal({video,close,backToLibrary,onQuick,onOpenManual}
 }
 
 function AddVideo({close,add,existingIds,onAuto,removedIds}:{removedIds:Set<string>;close:()=>void;add:(v:Video,t:boolean,openProImport?:boolean)=>Promise<void>;existingIds:string[];onAuto:(v:Video)=>void}) {
-  const {ready:autoReady}=useCaptureExtension();
   const [url,setUrl]=useState("");
   const [metadata,setMetadata]=useState<{id:string;title:string;originalTitle?:string;channel:string;channelUrl?:string;originalVideoUrl?:string;duration?:number;description?:string;speakerName?:string;speakerRole?:string;category?:Category;tags?:string[];creatorChapters?:GuideItem[]}|null>(null);
   const [mode,setMode]=useState<"professional"|"manual-pro">("professional");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   async function inspect(){const id=extractId(url);if(!id){setError(tr("Βάλε έναν έγκυρο σύνδεσμο YouTube."));return;}if(removedIds.has(id)){setError(tr("Αυτό το βίντεο έχει διαγραφεί οριστικά.","This video has been permanently deleted."));return;}if(existingIds.includes(id)){setError(tr("Αυτό το βίντεο υπάρχει ήδη στη βιβλιοθήκη."));return;}setBusy(true);setError("");try{const r=await fetch("/api/metadata",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});const j=await r.json();if(!r.ok)throw new Error(j.error);setMetadata(j);}catch(e){setError(e instanceof Error?e.message:tr("Σφάλμα"));}finally{setBusy(false);}}
-  async function submit(e:React.MouseEvent<HTMLButtonElement>,action:"save"|"prepare"){e.preventDefault();const form=e.currentTarget.form;if(!form||busy)return;if(!metadata){await inspect();return;}setBusy(true);setError("");try{const fd=new FormData(form);const manualTags=String(fd.get("tags")||"").split(",").map(x=>x.trim()).filter(Boolean);const v:Video={id:metadata.id,url,title:metadata.title,originalTitle:metadata.originalTitle,channel:metadata.channel,channelUrl:metadata.channelUrl,originalVideoUrl:metadata.originalVideoUrl||url,speakerName:metadata.speakerName,speakerRole:metadata.speakerRole,category:String(fd.get("category")||metadata.category||"Other") as Category,tags:Array.from(new Set([...(metadata.tags||[]),...manualTags])),notes:String(fd.get("notes")||""),description:String(fd.get("notes")||metadata.description||tr("Νέο βίντεο στη βιβλιοθήκη.")),duration:metadata.duration||0,addedAt:new Date().toISOString(),favorite:false,lastPosition:0,progress:0,metadataVersion:6,creatorChapters:metadata.creatorChapters,translationMode:mode};if(action==="save")await add(v,false,false);else if(mode==="professional"&&autoReady){await add(v,false,false);onAuto(v);}else if(mode==="professional")await add(v,true,false);else await add(v,false,true);}catch(problem){setError(problem instanceof Error?problem.message:tr("Δεν αποθηκεύτηκε το βίντεο."));}finally{setBusy(false);}}
+  async function submit(e:React.MouseEvent<HTMLButtonElement>,action:"save"|"prepare"){e.preventDefault();const form=e.currentTarget.form;if(!form||busy)return;if(!metadata){await inspect();return;}setBusy(true);setError("");try{const fd=new FormData(form);const manualTags=String(fd.get("tags")||"").split(",").map(x=>x.trim()).filter(Boolean);const v:Video={id:metadata.id,url,title:metadata.title,originalTitle:metadata.originalTitle,channel:metadata.channel,channelUrl:metadata.channelUrl,originalVideoUrl:metadata.originalVideoUrl||url,speakerName:metadata.speakerName,speakerRole:metadata.speakerRole,category:String(fd.get("category")||metadata.category||"Other") as Category,tags:Array.from(new Set([...(metadata.tags||[]),...manualTags])),notes:String(fd.get("notes")||""),description:String(fd.get("notes")||metadata.description||tr("Νέο βίντεο στη βιβλιοθήκη.")),duration:metadata.duration||0,addedAt:new Date().toISOString(),favorite:false,lastPosition:0,progress:0,metadataVersion:6,creatorChapters:metadata.creatorChapters,translationMode:mode};if(action==="save")await add(v,false,false);else if(mode==="professional"){await add(v,false,false);onAuto(v);}else await add(v,false,true);}catch(problem){setError(problem instanceof Error?problem.message:tr("Δεν αποθηκεύτηκε το βίντεο."));}finally{setBusy(false);}}
   return <Modal title={tr("Προσθήκη βίντεο")} close={close}><form className="form add-video-v740"><label>{tr("Σύνδεσμος YouTube")}<div className="inspect-row"><input value={url} onChange={e=>{setUrl(e.target.value);setMetadata(null);setError("")}} placeholder="https://youtube.com/watch?v=…"/><button type="button" disabled={busy} onClick={()=>void inspect()}>{busy?tr("Έλεγχος…"):tr("Έλεγχος")}</button></div></label>{error&&<p className="form-error">{error}</p>}{metadata&&<div className="metadata"><img src={`https://i.ytimg.com/vi/${metadata.id}/hqdefault.jpg`} alt=""/><div><strong>{metadata.title}</strong>{metadata.originalTitle&&<small>{metadata.originalTitle}</small>}<span>{metadata.speakerName||metadata.channel}{metadata.speakerRole?` (${metadata.speakerRole})`:""} · {tr(CATEGORY_LABELS[metadata.category||"Other"])} · {metadata.duration?clock(metadata.duration):tr("Διάρκεια υπό υπολογισμό")}</span></div></div>}
     <section className="translation-mode-section"><div className="translation-mode-heading"><span>{tr("ΤΡΟΠΟΣ ΜΕΤΑΦΡΑΣΗΣ")}</span><small>{tr("Διάλεξε ταχύτητα ή μέγιστη ποιότητα.")}</small></div><div className="translation-mode-grid">
       <button type="button" className={`translation-mode-card ${mode==="professional"?"active":""}`} onClick={()=>setMode("professional")}><span className="mode-icon"><AutoTranslateIcon/></span><div><strong>Auto Translate</strong><small>{tr("Αυτόματη μετάφραση","Automatic translation")}</small><p>{tr("Μετάφραση με βάση το περιεχόμενο του βίντεο και έλεγχο πριν από τη δημοσίευση.","Translation informed by the video’s context with checks before publication.")}</p></div><i aria-hidden="true">{mode==="professional"?"✓":""}</i></button>
       <button type="button" className={`translation-mode-card manual ${mode==="manual-pro"?"active":""}`} onClick={()=>setMode("manual-pro")}><span className="mode-icon"><ManualTranslateIcon/></span><div><strong>Manual Translate</strong><small>Import SRT</small><p>{tr("Κατεβάζεις το αγγλικό SRT, μεταφράζεις εξωτερικά, εισάγεις το ελληνικό SRT.")}</p></div><i aria-hidden="true">{mode==="manual-pro"?"✓":""}</i></button>
-    </div>{mode==="professional"&&<p className={`auto-subtitles-hint ${autoReady?"ready":""}`}>{autoReady?tr("Πλήρως αυτόματα: χρόνοι λέξεων από το YouTube, μετάφραση, έλεγχοι και δημοσίευση χωρίς άλλο βήμα."):tr("Για την πλήρως αυτόματη ροή χρειάζεται η επέκταση GreekTube Capture στον Chrome. Χωρίς αυτή, το Auto Translate λειτουργεί όπως πριν.")}</p>}</section>
-    <div className="form-grid"><label>{tr("Κατηγορία")}<CategoryField key={metadata?.category||"Other"} initial={metadata?.category||"Other"}/></label><label>{tr("Ετικέτες")}<input name="tags" defaultValue={metadata?.tags?.join(", ")||""} placeholder={tr("υγεία, ινσουλίνη")}/></label></div><label>{tr("Προσωπικές σημειώσεις")}<textarea name="notes" placeholder={tr("Γιατί θέλω να κρατήσω αυτό το βίντεο…")}/></label><div className="modal-actions"><button className="secondary" disabled={busy} onClick={e=>void submit(e,"save")}>{tr("Αποθήκευση μόνο")}</button><button className="primary" disabled={busy} onClick={e=>void submit(e,"prepare")}>{busy?tr("Αποθήκευση…"):mode==="professional"?tr("Αποθήκευση και αυτόματη μετάφραση"):tr("Αποθήκευση και Manual Translate")}</button></div></form></Modal>;
+    </div>{mode==="professional"&&<p className="auto-subtitles-hint">{tr("Μόνο ο διαχειριστής μπορεί να ξεκινήσει τη μετάφραση. Η αποθήκευση του βίντεο δεν έχει χρέωση μετάφρασης.","Only an admin can start translation. Saving the video incurs no translation charge.")}</p>}</section>
+    <div className="form-grid"><label>{tr("Κατηγορία")}<CategoryField key={metadata?.category||"Other"} initial={metadata?.category||"Other"}/></label><label>{tr("Ετικέτες")}<input name="tags" defaultValue={metadata?.tags?.join(", ")||""} placeholder={tr("υγεία, ινσουλίνη")}/></label></div><label>{tr("Προσωπικές σημειώσεις")}<textarea name="notes" placeholder={tr("Γιατί θέλω να κρατήσω αυτό το βίντεο…")}/></label><div className="modal-actions"><button className="secondary" disabled={busy} onClick={e=>void submit(e,"save")}>{tr("Αποθήκευση μόνο")}</button><button className="primary" disabled={busy} onClick={e=>void submit(e,"prepare")}>{busy?tr("Αποθήκευση…"):mode==="professional"?tr("Αποθήκευση και άνοιγμα προσχεδίου","Save and open draft"):tr("Αποθήκευση και Manual Translate")}</button></div></form></Modal>;
 }
 
 

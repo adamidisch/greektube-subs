@@ -72,6 +72,7 @@ import "./transcript-rows-7-42-0.css";
 import "./mobile-viewer-v7-46-0.css";
 import "./watch-header-design-v7-46-7.css";
 import "./player-playback-recovery.css";
+import "./draft-review.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

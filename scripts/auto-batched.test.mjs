@@ -212,20 +212,19 @@ let readyA;
   assert.ok(sampled.scopes.every(s => s.status === 'ready'), 'the second round fixed every scope within the sample cap');
 }
 
-// H. A short full run completes and hands a verified auto_checked track to the publisher.
+// H. A short full run completes and waits for the owner.
 {
   published.length = 0;
   const p = makeProvider(), d = deps(p);
   const state = await startRun(d, 'FFFFFFFFFFF', 'full', { ...short, videoId: 'FFFFFFFFFFF' });
   await drive(d, state.runId);
   const saved = await dbState(state.runId);
-  assert.equal(saved.status, 'published', saved.stopReason || saved.lastError);
-  assert.equal(published.length, 1);
-  assert.equal(published[0].built.reviewed.approvalLevel, 'auto_checked');
+  assert.equal(saved.status, 'held', saved.stopReason || saved.lastError);
+  assert.equal(published.length, 0);
   assert.ok(saved.usage.writes <= 10 && saved.usage.calls <= 30);
 }
 
-// I. Self-healing: scopes that stay over budget after both measured rounds get another pass inside the same run and the video publishes without anyone checking flagged parts.
+// I. Self-healing: scopes that stay over budget after both measured rounds get another pass inside the same run and the video waits for the owner.
 {
   await sql('DELETE FROM usage_budget');
   published.length = 0;
@@ -233,11 +232,11 @@ let readyA;
   const state = await startRun(d, 'HHHHHHHHHHH', 'full', { ...short, videoId: 'HHHHHHHHHHH' });
   await drive(d, state.runId);
   const saved = await dbState(state.runId);
-  assert.equal(saved.status, 'published', saved.stopReason || saved.lastError);
+  assert.equal(saved.status, 'held', saved.stopReason || saved.lastError);
   assert.equal(saved.heals, 1, 'one healing pass was enough');
   assert.ok(saved.scopes.every(s => s.status === 'ready'));
   assert.ok(saved.usage.calls <= 30 && saved.usage.writes <= 10 && p.calls.total === saved.usage.calls);
-  assert.equal(published.length, 1);
+  assert.equal(published.length, 0);
   // Owner texts on unfinished scopes: gates, wrong count, then dry run and publication without any AI call.
   const { source } = await store.load(state.runId);
   const copy = structuredClone(saved);
