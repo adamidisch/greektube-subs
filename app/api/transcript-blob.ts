@@ -1,3 +1,4 @@
+import { removedVideo } from "./removed-video";
 import { get } from "@vercel/blob";
 import { legacyPublicationHeld } from "./publication-hold";
 import { readSubtitleArtifact, writeSubtitleArtifact } from "./subtitle-artifacts";
@@ -203,6 +204,7 @@ export async function upsertTranscriptCheckpoint(
 /** Neon, then the GitHub mirror (both hash-verified); the suspended Blob store only for older publications.
  *  Throws SubtitlesUnavailable when the published copies cannot be read at all. */
 export async function readPublishedTranscript(videoId: string, transcriptVersion: number, includeEnglish = false) {
+  if(await removedVideo(videoId))return null;
   try {
     const stored = await readPublished(videoId, transcriptVersion, includeEnglish);
     if (stored && validPayload(stored.payload, videoId, transcriptVersion)) {
